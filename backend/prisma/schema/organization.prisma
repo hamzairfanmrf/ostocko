@@ -67,6 +67,10 @@ model Organization {
   // discover it. Ignored for non-supplier orgs. Defaults to CITY (local).
   discoveryScope DiscoveryScope @default(CITY)
 
+  // Supplier-only: minimum order value (in `currency`) the supplier accepts.
+  // Shown to pharmacies on quotes and deals. Null = no minimum.
+  minOrderAmount Decimal? @db.Decimal(12, 2)
+
   // Set when this org joined via an OrganizationInvite from another org.
   // Lets the inviter treat the invitee as a known partner (e.g. a future
   // "my suppliers" list) without scraping accepted invite records.
@@ -102,6 +106,7 @@ model Organization {
   catalogs               Catalog[]
   supplierCatalogs       SupplierCatalog[]
   supplierProducts       SupplierProduct[]
+  priceChecks            PriceCheck[]
   billingCustomers       BillingCustomer[]
   subscriptions          OrganizationSubscription[]
   checkoutIntents        OrganizationSubscriptionIntent[]
@@ -137,6 +142,10 @@ model User {
   updatedAt   DateTime  @updatedAt
   deletedAt   DateTime?
   deletedBy   String?
+
+  // Two-step login (mandatory for platform admins). Kept in its own table so
+  // the secret never travels with a user row.
+  twoFactor UserTwoFactor?
 
   // Verification-email resend anti-abuse (WhatsApp-style escalating cooldown):
   // the counter/streak grows with every resend request so repeated asks are

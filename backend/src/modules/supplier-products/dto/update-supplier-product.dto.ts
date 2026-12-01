@@ -10,8 +10,9 @@ import {
   MinLength,
   IsDateString,
   MaxLength,
+  ValidateIf,
 } from 'class-validator';
-import { Transform } from 'class-transformer';
+import { Transform, Type } from 'class-transformer';
 import { ApiPropertyOptional } from '@nestjs/swagger';
 import { IsValidProductName } from '../../../common/decorators/is-valid-product-name.decorator';
 import { IsNotPastExpiryDate } from '../../../common/decorators/is-not-past-expiry-date.decorator';
@@ -97,6 +98,27 @@ export class UpdateSupplierProductDto {
   @IsBoolean()
   @ApiPropertyOptional()
   isActive?: boolean;
+
+  @IsOptional()
+  @Transform(({ value }: { value: unknown }) =>
+    value === 'true' ? true : value === 'false' ? false : value,
+  )
+  @IsBoolean()
+  @ApiPropertyOptional({
+    description: 'List this product as a short-dated / clearance deal',
+  })
+  isClearance?: boolean;
+
+  @IsOptional()
+  @ValidateIf((_o, value) => value !== null)
+  @Type(() => Number)
+  @IsNumber({}, { message: 'Clearance price must be a number' })
+  @Min(0.01, { message: 'Clearance price must be at least 0.01' })
+  @Max(99999999.99)
+  @ApiPropertyOptional({
+    description: 'Final unit price of the clearance deal',
+  })
+  clearancePrice?: number | null;
 
   @ApiPropertyOptional({ description: 'URL to product image' })
   @IsOptional()

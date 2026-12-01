@@ -8,6 +8,7 @@ import { Link } from '@/i18n/routing';
 import { Eye, EyeOff, Mail, Lock } from 'lucide-react';
 import { toast } from '@/lib/toast';
 import { ApiError } from '@/lib/api';
+import { TwoFactorStep, RecoveryCodes, type TwoFactorChallenge } from './TwoFactorStep';
 import { useGetApiErrorMessage } from '@/lib/errors';
 import { loginSchema, type LoginFormData } from '@/schemas/auth';
 import { FormInput } from '@/components/shared/FormInput';
@@ -25,6 +26,8 @@ interface AuthFormProps {
   variant: Variant;
 }
 
+type LoginResult = Awaited<ReturnType<ReturnType<typeof useAuth>['login']>>;
+
 export function AuthForm({ variant }: AuthFormProps) {
   const t = useTranslations('auth');
   const getApiErrorMessage = useGetApiErrorMessage();
@@ -33,6 +36,14 @@ export function AuthForm({ variant }: AuthFormProps) {
   const { data: publicSettings } = usePublicPlatformSettings();
   const [showPassword, setShowPassword] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  // Two-step sign-in (platform admins): the credentials are kept in memory
+  // only while the code is being entered.
+  const [challenge, setChallenge] = useState<TwoFactorChallenge | null>(null);
+  const [credentials, setCredentials] = useState<LoginFormData | null>(null);
+  const [recoveryCodes, setRecoveryCodes] = useState<string[] | null>(null);
+  // Keeps the "already signed in → dashboard" redirect from skipping the
+  // recovery-codes screen right after setup.
+  const [holdRedirect, setHoldRedirect] = useState(false);
 
   const isAdmin = variant === 'admin';
   const userType = isAdmin ? 'PLATFORM' : 'ORGANIZATION';
@@ -46,7 +57,7 @@ export function AuthForm({ variant }: AuthFormProps) {
   });
 
   useEffect(() => {
-    if (!isLoading && isAuthenticated) {
+    if (!isLoading && isAuthenticated && !holdRedirect) {
       if (user && isOrganizationSuspended(user)) {
         router.replace(ROUTES.SUSPENDED);
       } else if (isAdmin) {
@@ -55,40 +66,52 @@ export function AuthForm({ variant }: AuthFormProps) {
         router.replace(ROUTES.DASHBOARD);
       }
     }
-  }, [isLoading, isAuthenticated, user, router, isAdmin]);
+  }, [isLoading, isAuthenticated, user, router, isAdmin, holdRedirect]);
 
   if (publicSettings?.maintenanceMode) {
     return <MaintenanceAlert />;
   }
 
-  const onSubmit = async (data: LoginFormData) => {
+  const goToApp = (result: LoginResult) => {
+    if (result?.suspended) {
+      router.push(ROUTES.SUSPENDED);
+      return;
+    }
+    if (isAdmin) {
+      if (result?.userType === 'PLATFORM') {
+        router.push(ROUTES.ADMIN_DASHBOARD);
+      } else {
+        toast.error(t('invalidEmailOrPassword'));
+      }
+    } else if (result?.userType === 'ORGANIZATION') {
+      router.push(result.isFirstLogin ? ROUTES.BILLING_PRICING : ROUTES.DASHBOARD);
+    } else {
+      toast.error(t('invalidEmailOrPassword'));
+    }
+  };
+
+  const signIn = async (data: LoginFormData, totpCode?: string) => {
     setIsSubmitting(true);
+    // Set before the request: the network round-trip gives React time to
+    // apply it before the session appears.
+    setHoldRedirect(challenge?.mode === 'setup');
     try {
-      const result = await login(data.email, data.password, userType);
-      if (result?.suspended) {
-        router.push(ROUTES.SUSPENDED);
+      const result = await login(data.email, data.password, userType, totpCode);
+      if (result?.recoveryCodes?.length) {
+        // Setup just completed: show the recovery codes before moving on.
+        setRecoveryCodes(result.recoveryCodes);
         return;
       }
-      if (isAdmin) {
-        if (result?.userType === 'PLATFORM') {
-          router.push(ROUTES.ADMIN_DASHBOARD);
-        } else {
-          toast.error(t('invalidEmailOrPassword'));
-        }
-      } else {
-        if (result?.userType === 'ORGANIZATION') {
-          if (result.isFirstLogin) {
-            router.push(ROUTES.BILLING_PRICING);
-          } else {
-            router.push(ROUTES.DASHBOARD);
-          }
-        } else {
-          toast.error(t('invalidEmailOrPassword'));
-        }
-      }
+      setHoldRedirect(false);
+      goToApp(result);
     } catch (err: unknown) {
-      const isNotVerified = err instanceof ApiError && err.code === 'EMAIL_NOT_VERIFIED';
-      if (isNotVerified) {
+      setHoldRedirect(false);
+      const code = err instanceof ApiError ? err.code : undefined;
+      if (code === 'TWO_FACTOR_SETUP_REQUIRED' || code === 'TWO_FACTOR_REQUIRED') {
+        const details = (err as ApiError).details as { secret?: string; otpauthUrl?: string } | undefined;
+        setCredentials(data);
+        setChallenge({ mode: code === 'TWO_FACTOR_SETUP_REQUIRED' ? 'setup' : 'code', secret: details?.secret, otpauthUrl: details?.otpauthUrl });
+      } else if (code === 'EMAIL_NOT_VERIFIED') {
         toast.error('You need to verify your account. Please check your email.');
         const target = (ROUTES as unknown as { CONFIRM_EMAIL_WITH_EMAIL: (e: string) => string }).CONFIRM_EMAIL_WITH_EMAIL(data.email);
         router.push(target);
@@ -99,6 +122,31 @@ export function AuthForm({ variant }: AuthFormProps) {
       setIsSubmitting(false);
     }
   };
+
+  const onSubmit = (data: LoginFormData) => signIn(data);
+
+  if (recoveryCodes) {
+    return (
+      <RecoveryCodes
+        codes={recoveryCodes}
+        onDone={() => {
+          setHoldRedirect(false);
+          router.push(isAdmin ? ROUTES.ADMIN_DASHBOARD : ROUTES.DASHBOARD);
+        }}
+      />
+    );
+  }
+
+  if (challenge && credentials) {
+    return (
+      <TwoFactorStep
+        challenge={challenge}
+        isSubmitting={isSubmitting}
+        onSubmit={(code) => signIn(credentials, code)}
+        onBack={() => { setChallenge(null); setCredentials(null); }}
+      />
+    );
+  }
 
   const title = isAdmin ? t('adminLogin') : t('welcomeBack');
   const platformName = publicSettings?.platformName ?? 'Platform';

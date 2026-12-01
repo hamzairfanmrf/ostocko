@@ -1,5 +1,12 @@
 /* eslint-disable @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-assignment */
 import { Injectable, Logger } from '@nestjs/common';
+import {
+  extractLines,
+  isSpreadsheetFile,
+  parseTabularFile,
+  tableToText,
+  type ParsedTable,
+} from '@/common/tabular/tabular-parser';
 import { createHash } from 'node:crypto';
 import {
   ActivityAction,
@@ -21,7 +28,7 @@ import { NotificationService } from '@/modules/notification/notification.service
 import { ActivityService } from '@/modules/activity/activity.service';
 import { UploadsService } from '@/modules/uploads/uploads.service';
 import { OcrClientService } from './ocr-client.service';
-import { AiClientService } from './ai-client.service';
+import { AiClientService, type ExtractedProduct } from './ai-client.service';
 import type { OcrWebhookPayload } from './ocr-client.service';
 import type { AuthenticatedUser } from '@/common/types/authenticated-user.type';
 import type { CreateCatalogDto } from './dto/create-catalog.dto';
@@ -196,6 +203,18 @@ export class CatalogImportService {
           err,
         ),
       );
+    } else if (
+      files?.[0]?.buffer &&
+      isSpreadsheetFile(files[0].originalname, files[0].mimetype)
+    ) {
+      // Spreadsheets never need OCR: map known columns directly, or hand the
+      // rows to the AI as text when the header isn't recognisable.
+      this.processSpreadsheetCatalog(catalog.id, files[0]).catch((err) =>
+        this.logger.error(
+          `Background spreadsheet processing failed for catalog ${catalog.id}`,
+          err,
+        ),
+      );
     } else {
       try {
         const firstFile = files?.[0];
@@ -259,9 +278,59 @@ export class CatalogImportService {
     return this.findById(pharmacyId, catalog.id);
   }
 
+  private async processSpreadsheetCatalog(
+    catalogId: string,
+    file: MulterFile,
+  ): Promise<void> {
+    let table: ParsedTable;
+    try {
+      table = parseTabularFile(file.buffer, file.originalname);
+    } catch (err) {
+      this.logger.warn(
+        `Unreadable spreadsheet for catalog ${catalogId}: ${err}`,
+      );
+      await this.processTextCatalog(catalogId, '');
+      return;
+    }
+    const lines = extractLines(table);
+    if (lines.length === 0) {
+      await this.processTextCatalog(catalogId, tableToText(table));
+      return;
+    }
+    const products: ExtractedProduct[] = lines.map((l) => ({
+      productName: l.name,
+      description: l.code ? `Code: ${l.code}` : null,
+      unitPrice:
+        l.price ??
+        (l.total != null && l.quantity ? l.total / l.quantity : null),
+      currency: l.currency,
+      discountPercent: l.discountPercent,
+      quantity: l.quantity,
+      promoQuantity: null,
+      freeQuantity: l.freeUnits,
+      manufacturer: l.manufacturer,
+      expiryDate: l.expiryDate,
+    }));
+    this.logger.log(
+      `Spreadsheet catalog ${catalogId}: ${products.length} rows mapped directly (no OCR/AI)`,
+    );
+    await this.processTextCatalog(catalogId, '', products);
+  }
+
+  /** Currency to assume when a document doesn't state one. */
+  private async orgCurrency(organizationId: string): Promise<string> {
+    const org = await this.prisma.organization.findUnique({
+      where: { id: organizationId },
+      select: { currency: true },
+    });
+    return org?.currency ?? 'USD';
+  }
+
   private async processTextCatalog(
     catalogId: string,
     rawText: string,
+    /** Products already extracted deterministically (spreadsheet import) — skips AI. */
+    preExtracted?: ExtractedProduct[],
   ): Promise<void> {
     await this.prisma.catalog.update({
       where: { id: catalogId },
@@ -269,7 +338,7 @@ export class CatalogImportService {
     });
 
     // ---- reject empty / very low content before calling AI ----
-    if (isInsufficientTextContent(rawText)) {
+    if (!preExtracted && isInsufficientTextContent(rawText)) {
       const errMsg = !getTextStats(rawText).trimmed
         ? 'The provided catalog content is empty. Please provide text with product information.'
         : 'The provided catalog content is too short or does not contain enough readable product information. Please provide a catalog with at least a few product entries.';
@@ -308,7 +377,8 @@ export class CatalogImportService {
     }
 
     try {
-      const products = await this.aiClient.extractProductsFromText(rawText);
+      const products =
+        preExtracted ?? (await this.aiClient.extractProductsFromText(rawText));
 
       const catalog = await this.prisma.catalog.findUniqueOrThrow({
         where: { id: catalogId },
@@ -355,13 +425,14 @@ export class CatalogImportService {
         return;
       }
 
+      const fallbackCurrency = await this.orgCurrency(catalog.pharmacyId);
       await this.prisma.catalogProduct.createMany({
         data: products.map((p) => ({
           catalogId: catalog.id,
           productName: p.productName,
           description: (p as any).description ?? null,
           unitPrice: p.unitPrice,
-          currency: p.currency,
+          currency: p.currency ?? fallbackCurrency,
           discountPercent: p.discountPercent,
           quantity: p.quantity,
           promoQuantity: p.promoQuantity,
@@ -985,6 +1056,7 @@ export class CatalogImportService {
     });
 
     try {
+      const fallbackCurrency = await this.orgCurrency(catalog.pharmacyId);
       const { totalProducts } = await this.aiClient.extractProductsPerPage(
         ocrResult,
         async (pageNumber, products) => {
@@ -995,7 +1067,7 @@ export class CatalogImportService {
               productName: p.productName,
               description: (p as any).description ?? null,
               unitPrice: p.unitPrice,
-              currency: p.currency,
+              currency: p.currency ?? fallbackCurrency,
               discountPercent: p.discountPercent,
               quantity: p.quantity,
               promoQuantity: p.promoQuantity,
@@ -1216,13 +1288,14 @@ export class CatalogImportService {
         return this.findById(pharmacyId, id);
       }
 
+      const fallbackCurrency = await this.orgCurrency(pharmacyId);
       await this.prisma.catalogProduct.createMany({
         data: products.map((p) => ({
           catalogId: id,
           productName: p.productName,
           description: (p as any).description ?? null,
           unitPrice: p.unitPrice,
-          currency: p.currency,
+          currency: p.currency ?? fallbackCurrency,
           discountPercent: p.discountPercent,
           quantity: p.quantity,
           promoQuantity: p.promoQuantity,

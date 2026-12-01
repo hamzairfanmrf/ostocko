@@ -322,6 +322,7 @@ export class OrganizationRepository {
       logoUrl?: string;
       currency?: string;
       discoveryScope?: DiscoveryScope;
+      minOrderAmount?: number | null;
       contactPerson?: string;
       contactEmail?: string;
       contactPhone?: string;

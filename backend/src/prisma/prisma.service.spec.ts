@@ -32,6 +32,7 @@ describe('PrismaService', () => {
 
     configService = {
       getOrThrow: jest.fn().mockReturnValue('postgresql://localhost:5432/test'),
+      get: jest.fn().mockReturnValue(undefined),
     } as unknown as ConfigService;
 
     service = new PrismaService(configService);

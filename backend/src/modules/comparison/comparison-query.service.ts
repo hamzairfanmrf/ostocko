@@ -1,5 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { PrismaService } from '@/prisma/prisma.service';
+import { raise } from '@/common/errors/app-errors';
 import { ComparisonRebuildService } from './comparison-rebuild.service';
 import { deriveAvailability } from '@/common/helpers/availability.helpers';
 import {
@@ -11,6 +12,11 @@ import {
   type ComparisonInsight,
   type ComparisonMeta,
 } from './interfaces/comparison.types';
+import {
+  DEFAULT_MIN_SHELF_LIFE_MONTHS,
+  recommendProduct,
+  type RecommendationContext,
+} from './recommendation.engine';
 
 // ---------------------------------------------------------------------------
 // Tag + recommendation algorithm
@@ -28,9 +34,10 @@ import {
 // Offers whose expiry is already in the past are not purchasable: they get
 // no tags and can never be recommended, regardless of price (BUG-047).
 //
-// PRODUCT RECOMMENDATION — the purchasable supplier with the most (selected-
-// factor) tags. Tie → lowest effectiveUnitCost → still a tie → lowest
-// supplierId (deterministic, so identical quotes never flip).
+// PRODUCT RECOMMENDATION — weighted, explainable score from
+// recommendation.engine.ts (price-led; shelf life and delivery date judged in
+// absolute terms; suggests a split when one supplier can't cover the need).
+// Tags above are display-only and no longer decide the recommendation.
 //
 // SUPPLIER RECOMMENDATION — the distinct set of per-product recommendations:
 // 1 supplier when one wins every product, 2+ when products split between them.
@@ -44,15 +51,6 @@ interface TagsByFactor {
   freeQty: Set<string>;
   moq: Set<string>;
 }
-
-const FACTOR_LABELS: Record<ComparisonPriorityFactor, string> = {
-  price: 'Best Price',
-  availability: 'Best Availability',
-  expiry: 'Best Expiry',
-  discount: 'Best Discount',
-  freeQty: 'Best Free Qty',
-  moq: 'Lowest MOQ',
-};
 
 export function normalizePriorities(
   priorities?: string[],
@@ -168,10 +166,6 @@ function computeTags(product: ComparisonProduct): void {
   }
 }
 
-function tagCount(offer: ComparisonSupplierOffer): number {
-  return offer.winners?.length ?? 0;
-}
-
 function keepSelectedFactors(
   offer: ComparisonSupplierOffer,
   factors: ComparisonPriorityFactor[],
@@ -179,62 +173,6 @@ function keepSelectedFactors(
   if (!offer.winners || offer.winners.length === 0) return;
   const keep = new Set(factors);
   offer.winners = offer.winners.filter((f) => keep.has(f));
-}
-
-function buildRecommendation(
-  product: ComparisonProduct,
-): ComparisonProduct['recommendation'] {
-  const available = product.suppliers.filter(purchasable);
-  if (available.length === 0) return null;
-
-  if (available.length === 1) {
-    const single = available[0];
-    return {
-      supplierId: single.supplierId,
-      badge: 'Only supplier',
-      reason: 'Only supplier quoted',
-    };
-  }
-
-  let best = available[0];
-  let bestCount = tagCount(best);
-  for (let i = 1; i < available.length; i++) {
-    const offer = available[i];
-    const count = tagCount(offer);
-    if (count > bestCount) {
-      best = offer;
-      bestCount = count;
-      continue;
-    }
-    if (
-      count === bestCount &&
-      offer.effectiveUnitCost < best.effectiveUnitCost
-    ) {
-      best = offer;
-      // bestCount unchanged
-      continue;
-    }
-    // Full tie (equal tags, equal effective cost): pick deterministically by
-    // supplierId instead of whichever row happened to sort first, so the
-    // recommendation never flips between identical offers.
-    if (
-      count === bestCount &&
-      offer.effectiveUnitCost === best.effectiveUnitCost &&
-      offer.supplierId < best.supplierId
-    ) {
-      best = offer;
-    }
-  }
-
-  const reason =
-    bestCount > 0
-      ? best.winners.map((f) => FACTOR_LABELS[f]).join(' · ')
-      : 'Lowest effective price';
-  return {
-    supplierId: best.supplierId,
-    badge: 'Best Match',
-    reason,
-  };
 }
 
 function buildRecommendedSuppliers(
@@ -290,6 +228,14 @@ export class ComparisonQueryService {
     recommendedSuppliers: ComparisonRecommendedSupplier[];
   }> {
     const selectedFactors = normalizePriorities(priorities);
+
+    // Tenant check first: the snapshot is keyed by rfqId only, so without this
+    // any organization could read another pharmacy's supplier quotes.
+    const rfq = await this.prisma.rfq.findFirst({
+      where: { id: rfqId, organizationId },
+      select: { requiredDeliveryDate: true },
+    });
+    if (!rfq) raise('RFQ_NOT_FOUND');
 
     // Ensure snapshot exists and is fresh
     let snapshot = await this.ensureSnapshot(rfqId, organizationId);
@@ -396,6 +342,12 @@ export class ComparisonQueryService {
     // Tags and recommendation are computed on read from the actual quote
     // values in the snapshot — never derived client-side. Recommendations
     // reflect only the factors the user selected.
+    const recCtx: RecommendationContext = {
+      now: new Date(),
+      requiredDeliveryDate: rfq.requiredDeliveryDate ?? null,
+      minShelfLifeMonths: DEFAULT_MIN_SHELF_LIFE_MONTHS,
+    };
+
     for (const product of products) {
       computeTags(product);
       for (const offer of product.suppliers) {
@@ -405,10 +357,14 @@ export class ComparisonQueryService {
       // placed) — tags still reflect the quote values, but a "best supplier"
       // badge would mislead when there's no quantity left to order. Same for
       // products nobody quoted: recommendation stays null.
-      product.recommendation =
-        (product.remainingQuantity ?? product.quantity) > 0
-          ? buildRecommendation(product)
-          : null;
+      product.recommendation = recommendProduct(
+        {
+          neededQuantity: product.remainingQuantity ?? product.quantity,
+          offers: product.suppliers,
+        },
+        recCtx,
+        selectedFactors,
+      );
     }
 
     const count = (f: ComparisonPriorityFactor) =>
@@ -452,6 +408,10 @@ export class ComparisonQueryService {
     ) {
       await this.rebuildService.rebuildForRfq(rfqId, organizationId);
     }
-    return this.prisma.comparisonSnapshot.findUnique({ where: { rfqId } });
+    const snapshot = await this.prisma.comparisonSnapshot.findUnique({
+      where: { rfqId },
+    });
+    // Never serve a snapshot built for another organization.
+    return snapshot?.organizationId === organizationId ? snapshot : null;
   }
 }

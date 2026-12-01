@@ -29,20 +29,26 @@ export class OcrClientService {
   private readonly ocrTimeoutMs: number;
 
   constructor(config: ConfigService) {
-    this.baseUrl = config.getOrThrow<string>('OCR_SERVICE_URL');
-    this.apiKey = config.getOrThrow<string>('OCR_SERVICE_API_KEY').trim();
-    this.backendUrl = config.getOrThrow<string>('BACKEND_URL');
+    this.baseUrl = (config.get<string>('OCR_SERVICE_URL') ?? '').trim();
+    this.apiKey = (config.get<string>('OCR_SERVICE_API_KEY') ?? '').trim();
+    this.backendUrl = (
+      config.get<string>('BACKEND_URL') ??
+      config.get<string>('API_PUBLIC_URL') ??
+      ''
+    ).trim();
     const raw = config.get<string>('OCR_TIMEOUT_MS');
     const parsed = raw ? Number(raw) : 30_000;
     this.ocrTimeoutMs = Number.isFinite(parsed) && parsed > 0 ? parsed : 30_000;
 
-    const masked =
-      this.apiKey.length > 8
-        ? this.apiKey.slice(0, 4) + '***' + this.apiKey.slice(-4)
-        : '(too-short)';
-    this.logger.log(
-      `OCR client initialized: url=${this.baseUrl}, key=${masked}, timeout=${this.ocrTimeoutMs}ms`,
-    );
+    if (!this.isConfigured()) {
+      this.logger.warn(
+        'OCR service is not configured (OCR_SERVICE_URL / OCR_SERVICE_API_KEY / BACKEND_URL) — file catalog imports are disabled',
+      );
+    }
+  }
+
+  isConfigured(): boolean {
+    return Boolean(this.baseUrl && this.apiKey && this.backendUrl);
   }
 
   async submitAsync(
@@ -51,6 +57,13 @@ export class OcrClientService {
     _mimeType: string,
     webhookPath = '/api/ocr-webhook',
   ): Promise<OcrAsyncResponse> {
+    if (!this.isConfigured()) {
+      raise('OCR_SERVICE_ERROR', {
+        message:
+          'File import is not available: the OCR service is not configured.',
+        details: { reason: 'not_configured' },
+      });
+    }
     const webhookUrl = `${this.backendUrl}${webhookPath}`;
 
     const body: Record<string, unknown> = {
@@ -69,11 +82,6 @@ export class OcrClientService {
       'Content-Type': 'application/json',
       Authorization: `Bearer ${this.apiKey}`,
     };
-
-    console.log('--- OCR REQUEST ---');
-    console.log(`URL: ${this.baseUrl}/ocr/process`);
-    console.log(`Auth: Bearer ${this.apiKey}`);
-    console.log('Body keys:', Object.keys(body));
 
     this.logger.log(
       `Submitting OCR async request to ${this.baseUrl}/ocr/process`,
@@ -111,9 +119,6 @@ export class OcrClientService {
     if (!response.ok) {
       const errorText = await response.text().catch(() => '');
       const truncated = errorText.slice(0, 500);
-      console.log('--- OCR RESPONSE (ERROR) ---');
-      console.log(`Status: ${response.status}`);
-      console.log(`Body: ${truncated}`);
       this.logger.error(`OCR service error (${response.status}): ${truncated}`);
       raise('OCR_SERVICE_ERROR', {
         details: { status: response.status },

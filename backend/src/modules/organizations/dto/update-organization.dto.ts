@@ -6,6 +6,9 @@ import {
   Matches,
   MaxLength,
   ValidateIf,
+  IsNumber,
+  Min,
+  Max,
 } from 'class-validator';
 import { DiscoveryScope } from '@db';
 
@@ -74,6 +77,14 @@ export class UpdateOrganizationDto {
   @IsOptional()
   @IsEnum(DiscoveryScope)
   discoveryScope?: DiscoveryScope;
+
+  /** Supplier-only minimum order value, in the org currency. Null clears it. */
+  @IsOptional()
+  @ValidateIf((_o, value) => value !== null)
+  @IsNumber({ maxDecimalPlaces: 2 })
+  @Min(0)
+  @Max(9999999999.99)
+  minOrderAmount?: number | null;
 
   @IsOptional()
   @IsString()

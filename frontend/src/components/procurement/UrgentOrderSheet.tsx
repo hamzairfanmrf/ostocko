@@ -260,8 +260,11 @@ export function UrgentOrderSheet({ onClose, rfqId, initialSupplierIds, initialIt
     }
   };
 
-  const onSubmit = handleSubmit((data) => submitForm(data, 'SENT'), handleInvalid);
-  const handleSaveDraft = handleSubmit((data) => submitForm(data, 'DRAFT'), handleInvalid);
+  // Built when the event fires, not during render: handleInvalid reads a ref.
+  const onSubmit = (e?: React.BaseSyntheticEvent) =>
+    handleSubmit((data) => submitForm(data, 'SENT'), handleInvalid)(e);
+  const handleSaveDraft = (e?: React.BaseSyntheticEvent) =>
+    handleSubmit((data) => submitForm(data, 'DRAFT'), handleInvalid)(e);
 
   const MODES: Array<[SupplierMode, string]> = [
     ['MY', t('supplierMy')],

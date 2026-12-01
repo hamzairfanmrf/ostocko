@@ -41,7 +41,7 @@ export interface AuthContextValue {
   user: AuthUser | null;
   isLoading: boolean;
   isAuthenticated: boolean;
-  login: (email: string, password: string, userType?: 'PLATFORM' | 'ORGANIZATION') => Promise<{ userType: string; isFirstLogin: boolean; suspended: boolean } | undefined>;
+  login: (email: string, password: string, userType?: 'PLATFORM' | 'ORGANIZATION', totpCode?: string) => Promise<{ userType: string; isFirstLogin: boolean; suspended: boolean; recoveryCodes?: string[] } | undefined>;
   logout: () => Promise<void>;
   refresh: () => Promise<void>;
   can: (permission: string) => boolean;
@@ -141,12 +141,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }): React
     };
   }, []);
 
-  const login = useCallback(async (email: string, password: string, userType?: 'PLATFORM' | 'ORGANIZATION') => {
-    const payload: { email: string; password: string; userType?: 'PLATFORM' | 'ORGANIZATION' } = { email, password };
+  const login = useCallback(async (email: string, password: string, userType?: 'PLATFORM' | 'ORGANIZATION', totpCode?: string) => {
+    const payload: { email: string; password: string; userType?: 'PLATFORM' | 'ORGANIZATION'; totpCode?: string } = { email, password };
     if (userType) {
       payload.userType = userType;
     }
-    const result = await api.post<{ user?: { userType: string }; isFirstLogin?: boolean }>('/api/auth/login', payload);
+    if (totpCode) {
+      payload.totpCode = totpCode;
+    }
+    const result = await api.post<{ user?: { userType: string }; isFirstLogin?: boolean; recoveryCodes?: string[] }>('/api/auth/login', payload);
     const data = result.data;
     const userData = await fetchMe();
     if (userData) {
@@ -157,6 +160,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }): React
         userType: data.user?.userType ?? userData.userType,
         isFirstLogin: data.isFirstLogin ?? false,
         suspended: isOrganizationSuspended(userData),
+        recoveryCodes: data.recoveryCodes,
       };
     }
     return undefined;

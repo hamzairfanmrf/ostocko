@@ -61,8 +61,11 @@ export class SupplierProductsController {
     summary:
       'Unified product search across platform + external catalogs (pharmacy-facing, typeahead, free-text fallback)',
   })
-  search(@Query() query: SearchProductsQueryDto) {
-    return this.service.search(query);
+  search(
+    @CurrentUser() user: AuthenticatedUser,
+    @Query() query: SearchProductsQueryDto,
+  ) {
+    return this.service.search(user, query);
   }
 
   @Get()

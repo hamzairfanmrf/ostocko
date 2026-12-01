@@ -133,3 +133,19 @@ export function useResetAdminUserPassword() {
     },
   });
 }
+
+/** Platform owner only: clears a user's two-step sign-in (lost phone). */
+export function useResetAdminUserTwoFactor() {
+  return useMutation({
+    mutationFn: async (id: string) => {
+      const response = await api.post<Record<string, unknown>>(
+        `/api/admin/users/${id}/reset-two-factor`,
+        {},
+      );
+      return response.data ?? response;
+    },
+    onError: (error: Error) => {
+      toast.error(error.message);
+    },
+  });
+}

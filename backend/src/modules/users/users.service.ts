@@ -86,6 +86,13 @@ export class UsersService {
       roleId?: string;
     },
   ) {
+    // Org admins may only hand out organization-scoped roles — never a
+    // platform role.
+    if (data.roleId) {
+      const role = await this.roleRepo.findById(data.roleId);
+      if (!role || role.scope !== 'ORGANIZATION') raise('INVALID_ORG_ROLE');
+    }
+
     const existing = await this.userRepo.findByEmail(data.email);
     if (existing) raise('EMAIL_ALREADY_EXISTS');
 

@@ -129,6 +129,17 @@ export class AdminController {
     return this.adminService.resetUserPassword(id, dto.newPassword);
   }
 
+  @Post('users/:id/reset-two-factor')
+  @Roles('platform_owner')
+  @RequirePermission('users.update')
+  @ApiOperation({
+    summary:
+      "Reset a user's two-step login (lost phone). They set it up again on next sign-in.",
+  })
+  resetUserTwoFactor(@Param('id', ParseCuidPipe) id: string) {
+    return this.adminService.resetUserTwoFactor(id);
+  }
+
   // ── RFQs ───────────────────────────────────────────────────────────
 
   @Get('rfqs')

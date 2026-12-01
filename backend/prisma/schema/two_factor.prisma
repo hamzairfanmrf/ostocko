@@ -1,0 +1,26 @@
+// ============================================================================
+// TWO-STEP LOGIN (TOTP authenticator app) — mandatory for platform admins.
+// ============================================================================
+
+model UserTwoFactor {
+  userId String @id
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  // TOTP shared secret, AES-256-GCM encrypted (never stored in clear).
+  secret String
+
+  // Null while the user has been shown the QR code but has not yet proved
+  // they can generate codes.
+  enabledAt DateTime?
+
+  // SHA-256 hashes of the unused one-time recovery codes.
+  recoveryCodes String[]
+
+  // Last accepted 30-second step — a code cannot be replayed.
+  lastUsedStep Int?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@map("user_two_factor")
+}

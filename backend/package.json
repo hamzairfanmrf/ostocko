@@ -29,6 +29,7 @@
     "db:seed:social": "tsx prisma/seed-legal-social.ts --social",
     "db:seed:legal-social": "tsx prisma/seed-legal-social.ts",
     "db:seed:platform-settings": "tsx prisma/seed-platform-settings-only.ts",
+    "admin:reset-2fa": "tsx prisma/reset-two-factor.ts",
     "db:studio": "prisma studio",
     "db:reset": "prisma migrate reset --force && pnpm db:seed"
   },
@@ -74,13 +75,15 @@
     "nodemailer": "^7.0.0",
     "passport": "^0.7.0",
     "passport-jwt": "^4.0.1",
+    "pdfjs-dist": "4.10.38",
     "pg": "^8.21.0",
     "prisma": "^7.8.0",
     "reflect-metadata": "^0.2.2",
     "resend": "^6.12.4",
     "rxjs": "^7.8.1",
     "swagger-ui-express": "^5.0.1",
-    "tsx": "^4.22.3"
+    "tsx": "^4.22.3",
+    "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz"
   },
   "devDependencies": {
     "@eslint/eslintrc": "^3.2.0",

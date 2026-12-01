@@ -4,7 +4,7 @@ export * from './useOrganizations';
 export * from './useRoles';
 export * from './useInvitations';
 export * from './useOrgInvites';
-export { useAdminUsers, useAdminUser, useCreateAdminUser, useUpdateAdminUser, useToggleAdminUserActive, useResetAdminUserPassword } from './useAdminUsers';
+export { useAdminUsers, useAdminUser, useCreateAdminUser, useUpdateAdminUser, useToggleAdminUserActive, useResetAdminUserPassword, useResetAdminUserTwoFactor } from './useAdminUsers';
 export type { AdminUser, AdminUsersListParams, CreateAdminUserData, UpdateAdminUserData } from './useAdminUsers';
 export * from './useSettings';
 export type { PlatformSettings, PlatformSettingsEntity, ClassificationInstructions } from './useSettings';

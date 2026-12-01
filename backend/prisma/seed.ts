@@ -29,8 +29,9 @@ async function seedProduction() {
   // RBAC (needed for user roles)
   const roles = await seedRbac(prisma);
 
-  // Platform users only (admin + support)
-  await seedPlatformUsers(prisma, roles);
+  // Platform owner from SEED_ADMIN_EMAIL / SEED_ADMIN_PASSWORD only —
+  // never default credentials in production.
+  await seedPlatformUsers(prisma, roles, 'production');
 
   // Billing foundation (provider + feature registry)
   await seedBilling(prisma);
@@ -39,10 +40,7 @@ async function seedProduction() {
   console.log('Summary:');
   console.log('- Platform settings initialized');
   console.log('- Roles: 4 (platform_owner, platform_admin, organization_admin, organization_member)');
-  console.log('- Users: 3 (admin, support, owner)');
-  console.log('- Admin: admin@pharmaproc.com / Admin@12345');
-  console.log('- Support: support@xupyter.in / Admin@12345');
-  console.log('- Owner: owner@pharmaproc.com / Admin@12345');
+  console.log('- Platform owner: from SEED_ADMIN_EMAIL (no default credentials in production)');
   console.log('- AI prompts: see prisma/seed/prompts/*.md for reference\n');
 }
 
@@ -243,9 +241,26 @@ async function main() {
 
   if (isProduction) {
     await seedProduction();
-  } else {
-    await seedDevelopment();
+    return;
   }
+
+  // The demo seed WIPES the database first. Refuse to run it against anything
+  // that isn't clearly a local database unless explicitly allowed.
+  const host = (() => {
+    try {
+      return new URL(process.env.DATABASE_URL ?? '').hostname;
+    } catch {
+      return '';
+    }
+  })();
+  const isLocal = ['localhost', '127.0.0.1', '::1', '[::1]'].includes(host);
+  if (!isLocal && process.env.ALLOW_DEMO_SEED !== '1') {
+    throw new Error(
+      `Refusing to run the destructive demo seed against database host "${host}". ` +
+        'Set NODE_ENV=production for the safe production seed, or ALLOW_DEMO_SEED=1 to wipe and load demo data.',
+    );
+  }
+  await seedDevelopment();
 }
 
 main()

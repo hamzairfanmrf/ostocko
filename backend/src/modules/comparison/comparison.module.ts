@@ -14,6 +14,6 @@ import { ComparisonRebuildService } from './comparison-rebuild.service';
     ComparisonQueryService,
     ComparisonRebuildService,
   ],
-  exports: [ComparisonRebuildService],
+  exports: [ComparisonRebuildService, ComparisonService],
 })
 export class ComparisonModule {}

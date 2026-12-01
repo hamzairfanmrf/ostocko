@@ -159,13 +159,13 @@ export function OrgIdentityPopover({
                 <div className="bg-card p-3">
                   <p className="text-xs text-muted-foreground">{t('ordersReceived')}</p>
                   <p className="mt-0.5 text-lg font-semibold text-foreground">
-                    {formatNumber(data.stats.orderCount)}
+                    {data.restricted ? '—' : formatNumber(data.stats.orderCount)}
                   </p>
                 </div>
                 <div className="bg-card p-3">
                   <p className="text-xs text-muted-foreground">{t('totalSpent')}</p>
                   <p className="mt-0.5 truncate text-lg font-semibold text-foreground">
-                    {formatCurrency(data.stats.totalSpent, data.stats.currency)}
+                    {data.restricted ? '—' : formatCurrency(data.stats.totalSpent, data.stats.currency)}
                   </p>
                 </div>
               </div>

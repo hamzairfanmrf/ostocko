@@ -199,7 +199,7 @@ export function OrgProfileCard({
                 <div className="text-center sm:text-right">
                   <p className="text-xs text-muted-foreground">{t('totalSpent')}</p>
                   <p className="text-xl font-bold text-foreground">
-                    {formatCurrency(profile.stats.totalSpent, profile.stats.currency)}
+                    {profile.restricted ? '—' : formatCurrency(profile.stats.totalSpent, profile.stats.currency)}
                   </p>
                 </div>
                 <div className="h-10 w-px bg-border" />
@@ -208,7 +208,7 @@ export function OrgProfileCard({
             <div className="text-center sm:text-right">
               <p className="text-xs text-muted-foreground">{isSupplier ? t('ordersReceived') : t('ordersPlaced')}</p>
               <p className="text-xl font-bold text-foreground">
-                {profile.stats.orderCount}
+                {profile.restricted ? '—' : profile.stats.orderCount}
               </p>
             </div>
           </div>

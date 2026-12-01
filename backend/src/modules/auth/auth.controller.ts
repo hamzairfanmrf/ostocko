@@ -109,6 +109,8 @@ export class AuthController {
     return {
       user: result.user,
       isFirstLogin: result.isFirstLogin,
+      // Only on the login that completes two-step setup; shown once.
+      ...(result.recoveryCodes && { recoveryCodes: result.recoveryCodes }),
     };
   }
 

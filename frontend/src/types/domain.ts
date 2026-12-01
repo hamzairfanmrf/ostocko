@@ -69,6 +69,7 @@ export interface Organization {
   logoUrl?: string | null;
   currency?: string | null;
   discoveryScope?: string | null;
+  minOrderAmount?: number | string | null;
   contactUserId?: string | null;
   contactPerson?: string | null;
   contactEmail?: string | null;
@@ -127,6 +128,7 @@ export interface CreateOrganizationData {
   contactUserId?: string;
   currency?: string;
   discoveryScope?: string;
+  minOrderAmount?: number | null;
 }
 
 export interface UpdateOrganizationData {
@@ -149,6 +151,7 @@ export interface UpdateOrganizationData {
   contactUserId?: string | null;
   currency?: string;
   discoveryScope?: string;
+  minOrderAmount?: number | null;
   status?: string;
 }
 

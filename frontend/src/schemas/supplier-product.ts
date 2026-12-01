@@ -53,11 +53,26 @@ export const supplierProductSchema = z.object({
     .or(z.literal(''))
     .refine((v) => !isPastExpiryDate(v), EXPIRY_DATE_ERROR_MESSAGE),
   isActive: z.boolean().optional(),
+  isClearance: z.boolean().optional(),
+  clearancePrice: z.coerce
+    .number({ error: 'Clearance price must be a number' })
+    .min(0.01, 'Clearance price must be at least 0.01')
+    .max(MAX_PRICE)
+    .optional()
+    .or(z.literal('')),
   catalogId: z.string().optional().or(z.literal('')),
+}).superRefine((v, ctx) => {
+  if (!v.isClearance) return;
+  const price = typeof v.unitPrice === 'number' ? v.unitPrice : null;
+  const clearance = typeof v.clearancePrice === 'number' ? v.clearancePrice : null;
+  if (clearance == null || price == null || clearance >= price) {
+    ctx.addIssue({ code: 'custom', path: ['clearancePrice'], message: 'Clearance price must be lower than the unit price' });
+  }
+  if (!v.expiryDate) {
+    ctx.addIssue({ code: 'custom', path: ['expiryDate'], message: 'A clearance deal needs an expiry date' });
+  }
 });
 export type SupplierProductInput = z.infer<typeof supplierProductSchema>;
 
-export const supplierProductCreateSchema = supplierProductSchema.extend({
-  productName: productName,
-});
+export const supplierProductCreateSchema = supplierProductSchema;
 export type SupplierProductCreateInput = z.infer<typeof supplierProductCreateSchema>;

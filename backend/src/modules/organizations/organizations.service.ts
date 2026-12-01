@@ -1,3 +1,4 @@
+import { isSupplierDiscoverable } from '@/common/helpers/supplier-location.helper';
 import { Injectable, Logger } from '@nestjs/common';
 import { raise } from '@/common/errors/app-errors';
 import * as bcrypt from 'bcrypt';
@@ -67,7 +68,10 @@ export class OrganizationsService {
    * (or any other org). Returns identity + verification context + received
    * order stats + verification document types (never the files or numbers).
    */
-  async getPublicProfile(orgId: string) {
+  async getPublicProfile(
+    orgId: string,
+    viewer?: { organizationId?: string | null; userType?: string | null },
+  ) {
     const org = await this.prisma.organization.findUnique({
       where: { id: orgId },
       select: {
@@ -114,6 +118,7 @@ export class OrganizationsService {
           },
         },
         discoveryScope: true,
+        minOrderAmount: true,
         createdAt: true,
         verification: { select: { status: true, verifiedAt: true } },
         verificationDocuments: {
@@ -224,7 +229,10 @@ export class OrganizationsService {
       org.verificationDocuments.map((d) => [d.documentType, d]),
     );
 
-    return {
+    const profile = {
+      // True when contact details, register number and order totals were
+      // withheld because the viewer has no business relationship.
+      restricted: false,
       id: org.id,
       name: org.name,
       type: org.type,
@@ -274,6 +282,8 @@ export class OrganizationsService {
             }
           : null,
       discoveryScope: org.discoveryScope,
+      minOrderAmount:
+        org.minOrderAmount != null ? Number(org.minOrderAmount) : null,
       createdAt: org.createdAt.toISOString(),
       verification: org.verification
         ? {
@@ -299,6 +309,82 @@ export class OrganizationsService {
         };
       }),
     };
+
+    if (await this.canSeeFullProfile(viewer, org)) return profile;
+    return {
+      ...profile,
+      restricted: true,
+      email: null,
+      phone: null,
+      address: null,
+      pinCode: null,
+      contactPerson: null,
+      contactEmail: null,
+      contactPhone: null,
+      contactUser: null,
+      stats: { ...stats, orderCount: 0, totalSpent: 0 },
+      documents: profile.documents.map((d) => ({ ...d, documentNumber: null })),
+    };
+  }
+
+  /**
+   * Contact details, the commerce-register number and order totals are for
+   * organizations that do business together — not for every signed-in user.
+   * Full view: the organization itself, platform staff, a pharmacy looking at
+   * a supplier it is allowed to discover, and any two organizations already
+   * linked by an RFQ invitation.
+   */
+  private async canSeeFullProfile(
+    viewer:
+      | { organizationId?: string | null; userType?: string | null }
+      | undefined,
+    target: {
+      id: string;
+      type: string;
+      city: string | null;
+      municipality: string | null;
+      state: string | null;
+      country: string | null;
+      discoveryScope: DiscoveryScope | null;
+    },
+  ): Promise<boolean> {
+    // Internal callers (own-profile endpoint) pass no viewer.
+    if (!viewer) return true;
+    if (viewer.userType === 'PLATFORM') return true;
+    const viewerOrgId = viewer.organizationId;
+    if (!viewerOrgId) return false;
+    if (viewerOrgId === target.id) return true;
+
+    const viewerOrg = await this.prisma.organization.findFirst({
+      where: { id: viewerOrgId, deletedAt: null },
+      select: {
+        type: true,
+        city: true,
+        municipality: true,
+        state: true,
+        country: true,
+      },
+    });
+    if (!viewerOrg) return false;
+
+    if (
+      viewerOrg.type === 'PHARMACY' &&
+      target.type === 'SUPPLIER' &&
+      isSupplierDiscoverable(viewerOrg, target)
+    ) {
+      return true;
+    }
+
+    const invitation = await this.prisma.supplierInvitation.findFirst({
+      where: {
+        OR: [
+          { supplierOrgId: viewerOrgId, rfq: { organizationId: target.id } },
+          { supplierOrgId: target.id, rfq: { organizationId: viewerOrgId } },
+        ],
+      },
+      select: { id: true },
+    });
+    return Boolean(invitation);
   }
 
   /**
@@ -364,6 +450,7 @@ export class OrganizationsService {
       logoUrl?: string;
       currency?: string;
       discoveryScope?: DiscoveryScope;
+      minOrderAmount?: number | null;
       contactPerson?: string;
       contactEmail?: string;
       contactPhone?: string;

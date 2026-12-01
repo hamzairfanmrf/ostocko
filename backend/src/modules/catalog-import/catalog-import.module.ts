@@ -17,5 +17,6 @@ import { CatalogImportScheduler } from './catalog-import.scheduler';
     AiClientService,
     CatalogImportScheduler,
   ],
+  exports: [OcrClientService, AiClientService],
 })
 export class CatalogImportModule {}

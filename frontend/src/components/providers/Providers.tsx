@@ -9,6 +9,15 @@ import { CurrencyProvider } from '@/components/providers/CurrencyProvider';
 import { PaywallProvider } from '@/components/billing/PaywallProvider';
 import { BrandingEffects } from '@/components/providers/BrandingProvider';
 
+// next-themes renders a small inline <script> that applies the saved theme
+// before the page paints. It must run in the server-rendered HTML, but when
+// React renders this tree again in the browser (e.g. after switching
+// language) it reports "Encountered a script tag while rendering". Marking
+// the client-side copy as inert data keeps the first-paint behaviour and
+// silences the error; the theme itself is then kept in sync by the provider.
+const themeScriptProps =
+  typeof window === 'undefined' ? undefined : ({ type: 'application/json' } as const);
+
 export function Providers({ 
   children,
   rates
@@ -30,7 +39,7 @@ export function Providers({
 
   return (
     <QueryClientProvider client={queryClient}>
-      <ThemeProvider attribute="class" defaultTheme="light" enableSystem>
+      <ThemeProvider attribute="class" defaultTheme="light" enableSystem scriptProps={themeScriptProps}>
         <AuthProvider>
           <CurrencyProvider rates={rates}>
             <BrandingEffects />

@@ -130,6 +130,7 @@ export interface CurrentOrgData {
   contactUser?: { id: string; firstName: string; lastName: string; email: string } | null;
   members?: Array<{ id: string; firstName: string; lastName: string; email: string; isActive?: boolean }>;
   currency: string;
+  minOrderAmount?: number | null;
   discoveryScope?:
     | 'CITY'
     | 'MUNICIPALITY'
@@ -168,6 +169,8 @@ export function useCurrentOrganization() {
         currency: org.currency ?? '',
         discoveryScope:
           (org.discoveryScope as CurrentOrgData['discoveryScope']) ?? null,
+        minOrderAmount:
+          org.minOrderAmount != null ? Number(org.minOrderAmount) : null,
       } as CurrentOrgData;
     },
   });

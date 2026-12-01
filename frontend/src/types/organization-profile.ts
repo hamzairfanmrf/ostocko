@@ -56,6 +56,8 @@ export interface PublicOrgProfile {
     status: OrganizationVerificationStatus | null;
     verifiedAt: string | null;
   } | null;
+  /** True when contact details and order totals are withheld (no business relationship). */
+  restricted?: boolean;
   stats: OrganizationStats;
   performance: {
     fulfillmentRate: number;

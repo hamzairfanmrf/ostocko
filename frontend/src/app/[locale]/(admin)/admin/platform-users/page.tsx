@@ -1,4 +1,3 @@
-// @ts-nocheck
 /* eslint-disable react-hooks/set-state-in-effect */
 'use client';
 
@@ -23,6 +22,7 @@ import {
   useUpdateAdminUser,
   useToggleAdminUserActive,
   useResetAdminUserPassword,
+  useResetAdminUserTwoFactor,
   useRoles,
   type AdminUser,
 } from '@/hooks';
@@ -38,6 +38,8 @@ import {
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog';
 import { SCOPES } from '@/constants/roles';
 import { useTranslations } from 'next-intl';
+import { toast } from '@/lib/toast';
+import { useAuth } from '@/lib/auth';
 
 export default function PlatformUsersPage() {
   const t = useTranslations('admin');
@@ -71,6 +73,10 @@ export default function PlatformUsersPage() {
   const updateUserMutation = useUpdateAdminUser();
   const toggleActiveMutation = useToggleAdminUserActive();
   const resetPasswordMutation = useResetAdminUserPassword();
+  const resetTwoFactorMutation = useResetAdminUserTwoFactor();
+  const [showResetTwoFactor, setShowResetTwoFactor] = useState<AdminUser | null>(null);
+  const { user: currentUser } = useAuth();
+  const isOwner = currentUser?.role?.name === 'platform_owner';
 
   const scrollToTop = useCallback(() => {
     const el = document.querySelector('[data-datatable-scroll]') as HTMLElement | null;
@@ -327,6 +333,7 @@ export default function PlatformUsersPage() {
             destructive: user.isActive,
           },
           { label: t('resetPasswordTitle'), onClick: () => setShowResetPwd(user) },
+          ...(isOwner ? [{ label: t('resetTwoFactorTitle'), onClick: () => setShowResetTwoFactor(user) }] : []),
         ]}
         meta={{ onEdit: openEdit, onToggle: toggleActive, onResetPassword: setShowResetPwd, t, tCommon, tRoles }}
         hasActiveFilters={Boolean(debouncedSearch)}
@@ -359,6 +366,24 @@ export default function PlatformUsersPage() {
         />
       </div>
 
+      <ConfirmDialog
+        isOpen={!!showResetTwoFactor}
+        onClose={() => setShowResetTwoFactor(null)}
+        onConfirm={() =>
+          showResetTwoFactor &&
+          resetTwoFactorMutation.mutate(showResetTwoFactor.id, {
+            onSuccess: () => {
+              toast.success(t('resetTwoFactorDone'));
+              setShowResetTwoFactor(null);
+            },
+          })
+        }
+        title={t('resetTwoFactorTitle')}
+        message={t('resetTwoFactorMessage', { email: showResetTwoFactor?.email ?? '' })}
+        confirmLabel={t('resetLabel')}
+        variant="danger"
+        isLoading={resetTwoFactorMutation.isPending}
+      />
       <ConfirmDialog
         isOpen={!!showConfirmToggle}
         onClose={() => setShowConfirmToggle(null)}

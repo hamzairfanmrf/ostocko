@@ -56,8 +56,14 @@ export class OrganizationsController {
 
   @Get(':id/public-profile')
   @ApiOperation({ summary: 'Get a public organization profile (cross-tenant)' })
-  getPublicProfile(@Param('id', ParseCuidPipe) orgId: string) {
-    return this.orgsService.getPublicProfile(orgId);
+  getPublicProfile(
+    @CurrentUser() user: User,
+    @Param('id', ParseCuidPipe) orgId: string,
+  ) {
+    return this.orgsService.getPublicProfile(orgId, {
+      organizationId: user.organizationId,
+      userType: user.userType,
+    });
   }
 
   @Get('suppliers')

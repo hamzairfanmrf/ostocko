@@ -17,6 +17,7 @@ import { VerificationTokenRepository } from '@/repositories/verification-token.r
 import { TokenService } from './services/token.service';
 import { PasswordService } from './services/password.service';
 import { VerificationService } from './services/verification.service';
+import { TwoFactorService } from './services/two-factor.service';
 import { OrganizationInviteRepository } from '@/repositories/organization-invite.repository';
 import { isUniqueViolation } from '@/common/errors/prisma-errors';
 import { NotificationService } from '@/modules/notification/notification.service';
@@ -40,6 +41,7 @@ export class AuthService {
     private readonly verificationTokenRepo: VerificationTokenRepository,
     private readonly orgInviteRepo: OrganizationInviteRepository,
     private readonly notifications: NotificationService,
+    private readonly twoFactor: TwoFactorService,
   ) {}
 
   async signup(dto: SignupDto): Promise<{ message: string }> {
@@ -256,6 +258,13 @@ export class AuthService {
         raise('ORG_INACTIVE');
     }
 
+    // Second step (authenticator code). Throws the step the client must
+    // show next; no session is issued until it passes.
+    const { recoveryCodes } = await this.twoFactor.assertSecondFactor(
+      user,
+      dto.totpCode,
+    );
+
     // Check if this is the user's first login (before updating lastLoginAt)
     const isFirstLogin = !user.lastLoginAt;
 
@@ -268,7 +277,7 @@ export class AuthService {
       user.roleId ?? undefined,
     );
 
-    return { ...tokens, isFirstLogin };
+    return { ...tokens, isFirstLogin, recoveryCodes };
   }
 
   async logout(userId: string): Promise<void> {

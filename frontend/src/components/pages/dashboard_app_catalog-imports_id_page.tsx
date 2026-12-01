@@ -1,4 +1,3 @@
-// @ts-nocheck
 'use client';
 
 import { useParams, useRouter } from 'next/navigation';
@@ -55,7 +54,7 @@ export default function CatalogImportDetailPage() {
   const [editingProduct, setEditingProduct] = useState<CatalogProduct | null>(null);
   const [deleteProductItem, setDeleteProductItem] = useState<CatalogProduct | null>(null);
 
-  const { data: item, isLoading, isError, refetch } = useCatalogImport(id);
+  const { data: item, isLoading, isError } = useCatalogImport(id);
 
   const {
     page, pageSize, search, debouncedSearch,
@@ -187,7 +186,7 @@ export default function CatalogImportDetailPage() {
             <div className="flex flex-col sm:flex-row gap-5 items-center flex-1 min-w-0">
               <div className='flex-1'>
                 <h4 className="text-sm font-semibold text-destructive">{t('importFailed')}</h4>
-                <p className="text-sm text-muted-foreground mb-3">{item.errorMessage || 'AI extraction failed.'}</p>
+                <p className="text-sm text-muted-foreground mb-3">{item?.errorMessage || 'AI extraction failed.'}</p>
               </div>
               <Button variant="outline" size="sm" leftIcon={<RotateCcw size={14} />} className='ms-auto' onClick={() => setShowRetry(true)} isLoading={isRetrying}>{t('retryExtraction')}</Button>
             </div>

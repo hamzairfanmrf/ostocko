@@ -66,11 +66,49 @@ export interface ComparisonProduct {
   remainingQuantity: number;
   specifications: string | null;
   suppliers: ComparisonSupplierOffer[];
-  recommendation: {
-    supplierId: string;
-    badge: string;
-    reason: string;
-  } | null;
+  recommendation: ComparisonRecommendation | null;
+}
+
+export type RecommendationReasonCode =
+  | 'ONLY_SUPPLIER'
+  | 'LOWEST_PRICE'
+  | 'NEAR_LOWEST_PRICE'
+  | 'FULL_STOCK'
+  | 'LONGEST_EXPIRY'
+  | 'ON_TIME'
+  | 'FASTEST_DELIVERY'
+  | 'SPLIT_REQUIRED';
+
+export type RecommendationWarningCode =
+  | 'PARTIAL_STOCK'
+  | 'SHORT_EXPIRY'
+  | 'LATE_DELIVERY'
+  | 'MOQ_ABOVE_NEED'
+  | 'NOT_FULLY_COVERED';
+
+export interface SuggestedAllocation {
+  supplierId: string;
+  supplierName: string;
+  quotationId: string;
+  quotationItemId: string;
+  quantity: number;
+  effectiveUnitCost: number;
+}
+
+/** Computed by the backend recommendation engine (weighted, explainable). */
+export interface ComparisonRecommendation {
+  supplierId: string;
+  badge: string;
+  /** English fallback; prefer translating reasonCodes. */
+  reason: string;
+  score?: number;
+  reasonCodes?: RecommendationReasonCode[];
+  warnings?: RecommendationWarningCode[];
+  savingsVsAveragePercent?: number | null;
+  /** One entry, or several when the quantity must be split across suppliers. */
+  allocations?: SuggestedAllocation[];
+  coveredQuantity?: number;
+  estimatedTotal?: number;
 }
 
 export interface ComparisonInsight {

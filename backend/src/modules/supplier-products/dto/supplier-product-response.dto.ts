@@ -44,6 +44,12 @@ export class SupplierProductResponseDto {
   isActive: boolean;
 
   @ApiProperty()
+  isClearance: boolean;
+
+  @ApiPropertyOptional()
+  clearancePrice: number | null;
+
+  @ApiProperty()
   createdAt: Date;
 
   @ApiProperty()

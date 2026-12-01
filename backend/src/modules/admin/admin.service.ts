@@ -569,6 +569,15 @@ export class AdminService {
     return { message: 'Password reset successfully' };
   }
 
+  async resetUserTwoFactor(id: string) {
+    const user = await this.userRepo.findById(id);
+    if (!user) raise('USER_NOT_FOUND');
+    await this.prisma.userTwoFactor.deleteMany({ where: { userId: id } });
+    // Sign the user out everywhere: the next sign-in re-enrols.
+    await this.refreshTokenRepo.revokeAllForUser(id);
+    return { message: 'Two-step login reset' };
+  }
+
   async listSubscriptions(query: SubscriptionListQuery) {
     const { skip, take, orderBy, page, limit } = buildPaginationParams(
       query,

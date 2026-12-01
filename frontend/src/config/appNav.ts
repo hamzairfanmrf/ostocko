@@ -10,6 +10,9 @@ import {
   BookOpen,
   CreditCard,
   Send,
+  Scale,
+  Tag,
+  PiggyBank,
   type LucideIcon,
 } from 'lucide-react';
 
@@ -40,6 +43,14 @@ export const pharmacyNav: NavSection[] = [
       { labelKey: 'navigation.requests', href: '/app/procurement', icon: ShoppingCart, permission: 'orders.read', exactMatch: true, requiresProfile: true },
       { labelKey: 'navigation.quotations', href: '/app/quotations', icon: ScrollText, permission: 'orders.read', requiresProfile: true },
       { labelKey: 'navigation.purchaseOrders', href: '/app/purchase-orders', icon: Package, permission: 'orders.read', requiresProfile: true },
+    ],
+  },
+  {
+    labelKey: 'navigation.savings',
+    items: [
+      { labelKey: 'navigation.priceChecks', href: '/app/price-checks', icon: Scale, permission: 'rfq.read', requiresProfile: true },
+      { labelKey: 'navigation.deals', href: '/app/deals', icon: Tag, permission: 'rfq.read', requiresProfile: true },
+      { labelKey: 'navigation.savingsReport', href: '/app/savings', icon: PiggyBank, permission: 'award.read', requiresProfile: true },
     ],
   },
   {

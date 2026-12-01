@@ -20,6 +20,7 @@ import {
 import { OrganizationStatus } from '@db';
 import { SettingsCacheService } from '@/common/services/settings-cache.service';
 import { NotificationService } from '@/modules/notification/notification.service';
+import { TwoFactorService } from './services/two-factor.service';
 
 jest.mock('bcrypt', () => ({
   hash: jest.fn().mockResolvedValue('hashed-password'),
@@ -61,7 +62,10 @@ describe('AuthService', () => {
     deleteExpiredByUserId: jest.Mock;
   };
 
+  const twoFactor = { assertSecondFactor: jest.fn() };
+
   beforeEach(async () => {
+    twoFactor.assertSecondFactor.mockReset().mockResolvedValue({});
     tokenService = {
       generateTokenPair: jest.fn().mockResolvedValue({
         accessToken: 'at',
@@ -161,6 +165,10 @@ describe('AuthService', () => {
           useValue: {
             notifyAccountCreated: jest.fn().mockResolvedValue(undefined),
           },
+        },
+        {
+          provide: TwoFactorService,
+          useValue: twoFactor,
         },
       ],
     }).compile();
@@ -380,6 +388,40 @@ describe('AuthService', () => {
       );
       expect(result.accessToken).toBe('at');
       expect(result.refreshToken).toBe('rt');
+    });
+
+    it('issues no session when the second step is not satisfied', async () => {
+      userRepo.findActiveByEmail.mockResolvedValue({
+        id: 'user-1',
+        passwordHash: 'hash',
+        emailVerified: true,
+        isActive: true,
+        userType: 'PLATFORM',
+        organization: null,
+        organizationId: null,
+        roleId: 'role-1',
+      });
+      (bcrypt.compare as jest.Mock).mockResolvedValue(true);
+      twoFactor.assertSecondFactor.mockRejectedValue(
+        new ForbiddenException('TWO_FACTOR_REQUIRED'),
+      );
+
+      await expect(service.login(dto)).rejects.toThrow(ForbiddenException);
+      expect(tokenService.generateTokenPair).not.toHaveBeenCalled();
+    });
+
+    it('checks the password before the second step', async () => {
+      userRepo.findActiveByEmail.mockResolvedValue({
+        id: 'user-1',
+        passwordHash: 'hash',
+        emailVerified: true,
+        isActive: true,
+        userType: 'PLATFORM',
+      });
+      (bcrypt.compare as jest.Mock).mockResolvedValue(false);
+
+      await expect(service.login(dto)).rejects.toThrow(UnauthorizedException);
+      expect(twoFactor.assertSecondFactor).not.toHaveBeenCalled();
     });
   });
 

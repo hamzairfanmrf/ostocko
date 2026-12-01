@@ -31,11 +31,11 @@ export class AiGatewayService {
   private readonly classificationSlug: string;
 
   constructor(config: ConfigService) {
-    this.baseUrl = config.getOrThrow<string>('AI_SERVICE_URL');
-    this.apiKey = config.getOrThrow<string>('AI_SERVICE_API_KEY').trim();
-    this.classificationSlug = config.getOrThrow<string>(
-      'CLASSIFICATION_PROMPT_SLUG',
-    );
+    this.baseUrl = (config.get<string>('AI_SERVICE_URL') ?? '').trim();
+    this.apiKey = (config.get<string>('AI_SERVICE_API_KEY') ?? '').trim();
+    this.classificationSlug = (
+      config.get<string>('CLASSIFICATION_PROMPT_SLUG') ?? ''
+    ).trim();
   }
 
   async getClassification(): Promise<AiPromptResponse> {
@@ -77,6 +77,12 @@ export class AiGatewayService {
     path: string,
     reqBody?: unknown,
   ): Promise<T> {
+    if (!this.baseUrl || !this.apiKey || !this.classificationSlug) {
+      raise('AI_SERVICE_ERROR', {
+        message: 'The AI gateway is not configured.',
+        details: { reason: 'not_configured' },
+      });
+    }
     const url = `${this.baseUrl}${path}`;
 
     const response = await fetch(url, {

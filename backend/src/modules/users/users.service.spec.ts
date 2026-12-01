@@ -205,10 +205,28 @@ describe('UsersService', () => {
         email: data.email,
       });
 
+      roleRepo.findById.mockResolvedValue({
+        id: 'custom-role',
+        scope: 'ORGANIZATION',
+      });
+
       await service.create('org-1', { ...data, roleId: 'custom-role' });
       expect(userRepo.createMember).toHaveBeenCalledWith(
         expect.objectContaining({ roleId: 'custom-role' }),
       );
+    });
+
+    it('rejects a platform-scoped roleId (no privilege escalation)', async () => {
+      userRepo.findByEmail.mockResolvedValue(null);
+      roleRepo.findById.mockResolvedValue({
+        id: 'platform-admin-role',
+        scope: 'PLATFORM',
+      });
+
+      await expect(
+        service.create('org-1', { ...data, roleId: 'platform-admin-role' }),
+      ).rejects.toThrow(BadRequestException);
+      expect(userRepo.createMember).not.toHaveBeenCalled();
     });
   });
 

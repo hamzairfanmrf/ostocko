@@ -120,6 +120,22 @@ export class RfqService {
     };
   }
 
+  /**
+   * Catalog products referenced in supplier mappings must come from the
+   * caller's own catalog imports — never another pharmacy's.
+   */
+  private async assertCatalogProductsOwned(
+    orgId: string,
+    catalogProductIds: string[],
+  ): Promise<void> {
+    const ids = [...new Set(catalogProductIds.filter(Boolean))];
+    if (ids.length === 0) return;
+    const owned = await this.prisma.catalogProduct.count({
+      where: { id: { in: ids }, catalog: { pharmacyId: orgId } },
+    });
+    if (owned !== ids.length) raise('CATALOG_PRODUCT_NOT_FOUND');
+  }
+
   // -------------------------------------------------------------------------
   // Pharmacy: create / read / update
   // -------------------------------------------------------------------------
@@ -157,11 +173,18 @@ export class RfqService {
     // Validate external suppliers exist
     if (externalIds.length > 0) {
       const valid = await this.prisma.externalSupplier.findMany({
-        where: { id: { in: externalIds }, deletedAt: null },
+        where: { id: { in: externalIds }, pharmacyId: orgId, deletedAt: null },
         select: { id: true },
       });
       if (valid.length !== externalIds.length) raise('INVALID_SUPPLIER');
     }
+
+    await this.assertCatalogProductsOwned(
+      orgId,
+      (dto.supplierMappings ?? []).flatMap((m) =>
+        m.mappedItems.map((i) => i.catalogProductId),
+      ),
+    );
 
     if (sendNow && allSupplierIds.length === 0) raise('RFQ_NO_SUPPLIERS');
 
@@ -452,7 +475,7 @@ export class RfqService {
     // Validate external suppliers
     if (externalIds && externalIds.length > 0) {
       const valid = await this.prisma.externalSupplier.findMany({
-        where: { id: { in: externalIds }, deletedAt: null },
+        where: { id: { in: externalIds }, pharmacyId: orgId, deletedAt: null },
         select: { id: true },
       });
       if (valid.length !== externalIds.length) raise('INVALID_SUPPLIER');
@@ -604,11 +627,18 @@ export class RfqService {
     // Validate external suppliers
     if (externalIds.length > 0) {
       const valid = await this.prisma.externalSupplier.findMany({
-        where: { id: { in: externalIds }, deletedAt: null },
+        where: { id: { in: externalIds }, pharmacyId: orgId, deletedAt: null },
         select: { id: true },
       });
       if (valid.length !== externalIds.length) raise('INVALID_SUPPLIER');
     }
+
+    await this.assertCatalogProductsOwned(
+      orgId,
+      (dto.supplierMappings ?? []).flatMap((m) =>
+        m.mappedItems.map((i) => i.catalogProductId),
+      ),
+    );
 
     const externalInvitationIds: string[] = [];
 
@@ -1061,11 +1091,18 @@ export class RfqService {
     // Validate external suppliers
     if (externalIds.length > 0) {
       const valid = await this.prisma.externalSupplier.findMany({
-        where: { id: { in: externalIds }, deletedAt: null },
+        where: { id: { in: externalIds }, pharmacyId: orgId, deletedAt: null },
         select: { id: true },
       });
       if (valid.length !== externalIds.length) raise('INVALID_SUPPLIER');
     }
+
+    await this.assertCatalogProductsOwned(
+      orgId,
+      (dto.supplierMappings ?? []).flatMap((m) =>
+        m.mappedItems.map((i) => i.catalogProductId),
+      ),
+    );
 
     const newExternalInvitationIds: string[] = [];
 
@@ -1370,6 +1407,19 @@ export class RfqService {
       select: { id: true, externalSupplierId: true },
     });
     if (!invitation) raise('INVITATION_NOT_FOUND');
+
+    // Every mapping must point at an item of this RFQ and at a product
+    // from the caller's own catalogs.
+    const rfqItemIds = new Set(rfq.items.map((i) => i.id));
+    if (dto.mappings.some((m) => !rfqItemIds.has(m.rfqItemId))) {
+      raise('QUOTATION_INVALID_ITEM', {
+        message: 'A mapped item does not belong to this RFQ',
+      });
+    }
+    await this.assertCatalogProductsOwned(
+      orgId,
+      dto.mappings.map((m) => m.catalogProductId),
+    );
 
     // Check if external supplier has already submitted a quotation
     const existingQuotation = await this.prisma.quotation.findFirst({

@@ -90,6 +90,13 @@ export class SupplierProductsService {
       currency = org?.currency ?? 'USD';
     }
 
+    assertValidClearance({
+      isClearance: dto.isClearance ?? false,
+      clearancePrice: dto.clearancePrice ?? null,
+      unitPrice: dto.unitPrice ?? null,
+      expiryDate: dto.expiryDate ?? null,
+    });
+
     const product = await this.prisma.supplierProduct.create({
       data: {
         organizationId: orgId,
@@ -105,6 +112,8 @@ export class SupplierProductsService {
         manufacturer: dto.manufacturer ?? null,
         expiryDate: dto.expiryDate ? new Date(dto.expiryDate) : null,
         isActive: dto.isActive ?? true,
+        isClearance: dto.isClearance ?? false,
+        clearancePrice: dto.isClearance ? (dto.clearancePrice ?? null) : null,
         catalogId,
         imageUrl: (dto as any).imageUrl ?? null,
       },
@@ -253,6 +262,27 @@ export class SupplierProductsService {
       }
     }
 
+    // Validate the clearance deal against the product as it will be saved.
+    const isClearance = dto.isClearance ?? existing.isClearance;
+    const clearancePrice = !isClearance
+      ? null
+      : dto.clearancePrice !== undefined
+        ? dto.clearancePrice
+        : existing.clearancePrice != null
+          ? Number(existing.clearancePrice)
+          : null;
+    assertValidClearance({
+      isClearance,
+      clearancePrice,
+      unitPrice:
+        dto.unitPrice ??
+        (existing.unitPrice != null ? Number(existing.unitPrice) : null),
+      expiryDate:
+        dto.expiryDate !== undefined
+          ? dto.expiryDate || null
+          : existing.expiryDate,
+    });
+
     const updated = await this.prisma.supplierProduct.update({
       where: { id },
       data: {
@@ -277,6 +307,8 @@ export class SupplierProductsService {
           expiryDate: dto.expiryDate ? new Date(dto.expiryDate) : null,
         }),
         ...(dto.isActive !== undefined && { isActive: dto.isActive }),
+        isClearance,
+        clearancePrice,
         ...((dto as any).imageUrl !== undefined && {
           imageUrl: (dto as any).imageUrl,
         }),
@@ -299,7 +331,10 @@ export class SupplierProductsService {
     });
   }
 
-  async search(query: SearchProductsQueryDto): Promise<
+  async search(
+    user: AuthenticatedUser,
+    query: SearchProductsQueryDto,
+  ): Promise<
     Array<{
       id: string;
       productName: string;
@@ -316,6 +351,7 @@ export class SupplierProductsService {
       imageUrl?: string;
     }>
   > {
+    const orgId = requireOrgId(user);
     const term = query.q?.trim() ?? '';
     if (term.length < 2) return [];
     const limit = Math.min(Math.max(query.limit ?? 10, 1), 20);
@@ -422,7 +458,12 @@ export class SupplierProductsService {
           where: {
             deletedAt: null,
             ...whereTerm,
-            catalog: { deletedAt: null, status: 'COMPLETED' },
+            // Imported catalogs are private to the pharmacy that owns them.
+            catalog: {
+              deletedAt: null,
+              status: 'COMPLETED',
+              pharmacyId: orgId,
+            },
           },
           take: perType,
           orderBy: [{ productName: 'asc' }],
@@ -491,6 +532,8 @@ export class SupplierProductsService {
     catalogId?: string | null;
     imageUrl?: string | null;
     isActive: boolean;
+    isClearance?: boolean;
+    clearancePrice?: unknown;
     createdAt: Date;
     updatedAt: Date;
   }): SupplierProductResponseDto {
@@ -512,8 +555,31 @@ export class SupplierProductsService {
         (p as unknown as { catalogId?: string | null }).catalogId ?? null,
       imageUrl: (p as any).imageUrl ?? null,
       isActive: p.isActive,
+      isClearance: p.isClearance ?? false,
+      clearancePrice:
+        p.clearancePrice != null ? Number(p.clearancePrice) : null,
       createdAt: p.createdAt,
       updatedAt: p.updatedAt,
     };
   }
+}
+
+/**
+ * A clearance deal must be a real, checkable offer: it needs an expiry date
+ * (it is short-dated stock) and a price strictly below the list price.
+ */
+export function assertValidClearance(p: {
+  isClearance: boolean;
+  clearancePrice: number | null;
+  unitPrice: number | null;
+  expiryDate: string | Date | null;
+}): void {
+  if (!p.isClearance) return;
+  const valid =
+    p.clearancePrice != null &&
+    p.clearancePrice > 0 &&
+    p.unitPrice != null &&
+    p.clearancePrice < p.unitPrice &&
+    p.expiryDate != null;
+  if (!valid) raise('CLEARANCE_INVALID');
 }

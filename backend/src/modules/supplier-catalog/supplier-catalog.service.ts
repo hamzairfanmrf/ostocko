@@ -1442,6 +1442,11 @@ export class SupplierCatalogService {
       catalogId: (p as { catalogId: string | null }).catalogId ?? null,
       imageUrl: (p as { imageUrl: string | null }).imageUrl ?? null,
       isActive: (p as { isActive: boolean }).isActive ?? true,
+      isClearance: (p as { isClearance?: boolean }).isClearance ?? false,
+      clearancePrice:
+        (p as { clearancePrice?: unknown }).clearancePrice != null
+          ? Number((p as { clearancePrice?: unknown }).clearancePrice)
+          : null,
       createdAt: (p as { createdAt: Date }).createdAt,
       updatedAt: (p as { updatedAt: Date }).updatedAt,
     };

@@ -1,0 +1,90 @@
+# Ostocko — full stack (PostgreSQL + NestJS API + Next.js web).
+#
+#   cp .env.example .env        # fill in secrets
+#   docker compose up -d --build
+#
+# Web: http://localhost:3000   API: http://localhost:3001/api   Docs: /api/docs
+# OCR and the AI gateway are external services: set their URLs/keys in .env;
+# the platform runs without them and those features report "not configured".
+
+name: ostocko
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-ostocko}
+      POSTGRES_USER: ${POSTGRES_USER:-ostocko}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-ostocko} -d ${POSTGRES_DB:-ostocko}"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  api:
+    build:
+      context: ./backend
+      target: runner
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports:
+      - "${API_PORT:-3001}:3001"
+    environment:
+      NODE_ENV: production
+      APP_PORT: 3001
+      DATABASE_URL: postgresql://${POSTGRES_USER:-ostocko}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-ostocko}
+      # The bundled database is on the private Docker network, without TLS.
+      # Set to true when DATABASE_URL points at a managed database instead.
+      DATABASE_SSL: ${DATABASE_SSL:-false}
+      JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in .env}
+      JWT_REFRESH_SECRET: ${JWT_REFRESH_SECRET:?set JWT_REFRESH_SECRET in .env}
+      APP_URL: ${APP_URL:-http://localhost:3000}
+      API_PUBLIC_URL: ${API_PUBLIC_URL:-http://localhost:3001}
+      BACKEND_URL: ${BACKEND_URL:-}
+      COOKIE_DOMAIN: ${COOKIE_DOMAIN:-}
+      ADMIN_2FA_REQUIRED: ${ADMIN_2FA_REQUIRED:-true}
+      TWO_FACTOR_ENCRYPTION_KEY: ${TWO_FACTOR_ENCRYPTION_KEY:-}
+      SEED_ADMIN_EMAIL: ${SEED_ADMIN_EMAIL:-}
+      SEED_ADMIN_PASSWORD: ${SEED_ADMIN_PASSWORD:-}
+      EMAIL_PROVIDER: ${EMAIL_PROVIDER:-console}
+      RESEND_API_KEY: ${RESEND_API_KEY:-}
+      EMAIL_FROM_ADDRESS: ${EMAIL_FROM_ADDRESS:-noreply@ostocko.com}
+      EMAIL_FROM_NAME: ${EMAIL_FROM_NAME:-Ostocko}
+      EMAIL_SUPPORT: ${EMAIL_SUPPORT:-support@ostocko.com}
+      OCR_SERVICE_URL: ${OCR_SERVICE_URL:-}
+      OCR_SERVICE_API_KEY: ${OCR_SERVICE_API_KEY:-}
+      OCR_WEBHOOK_SECRET: ${OCR_WEBHOOK_SECRET:-}
+      AI_SERVICE_URL: ${AI_SERVICE_URL:-}
+      AI_SERVICE_API_KEY: ${AI_SERVICE_API_KEY:-}
+      MAIN_PROMPT_SLUG: ${MAIN_PROMPT_SLUG:-pharma-catalog-classifier-v2}
+      CLASSIFICATION_PROMPT_SLUG: ${CLASSIFICATION_PROMPT_SLUG:-pharma-classification-instructions}
+      ADVISOR_PROMPT_SLUG: ${ADVISOR_PROMPT_SLUG:-ostocko-quotation-advisor}
+      ORDER_EXTRACTION_PROMPT_SLUG: ${ORDER_EXTRACTION_PROMPT_SLUG:-ostocko-order-extractor}
+      FILE_SERVICE_URL: ${FILE_SERVICE_URL:-}
+      FILE_SERVICE_API_KEY: ${FILE_SERVICE_API_KEY:-}
+      PADDLE_SANDBOX_API_KEY: ${PADDLE_SANDBOX_API_KEY:-}
+      PADDLE_SANDBOX_WEBHOOK_SECRET: ${PADDLE_SANDBOX_WEBHOOK_SECRET:-}
+      PADDLE_PRODUCTION_API_KEY: ${PADDLE_PRODUCTION_API_KEY:-}
+      PADDLE_PRODUCTION_WEBHOOK_SECRET: ${PADDLE_PRODUCTION_WEBHOOK_SECRET:-}
+
+  web:
+    build:
+      context: ./frontend
+      args:
+        NEXT_PUBLIC_API_URL: ${API_PUBLIC_URL:-http://localhost:3001}
+        NEXT_PUBLIC_PADDLE_CLIENT_TOKEN: ${NEXT_PUBLIC_PADDLE_CLIENT_TOKEN:-}
+        NEXT_PUBLIC_PADDLE_ENVIRONMENT: ${NEXT_PUBLIC_PADDLE_ENVIRONMENT:-sandbox}
+    restart: unless-stopped
+    depends_on:
+      - api
+    ports:
+      - "${WEB_PORT:-3000}:3000"
+
+volumes:
+  pgdata:

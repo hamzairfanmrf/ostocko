@@ -1,6 +1,7 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { HttpException, Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { raise } from '@/common/errors/app-errors';
+import { parseNumber } from '@/common/tabular/tabular-parser';
 
 const CHUNK_LINES = 80;
 
@@ -17,13 +18,20 @@ const CURRENCY_ALIASES: Record<string, string> = {
   FG: 'GNF',
 };
 
-function resolveCurrency(raw: string | null | undefined): string {
+/**
+ * Normalises a currency marker found in the document. Returns null when the
+ * document doesn't state one — the caller then uses the importing
+ * organization's currency (never silently USD: a DZD price list read as USD
+ * would be ~135× off after conversion).
+ */
+export function resolveCurrency(raw: string | null | undefined): string | null {
   const cleaned = raw?.trim().toUpperCase() ?? '';
-  if (!cleaned) return 'USD';
+  if (!cleaned) return null;
   if (CURRENCY_ALIASES[cleaned]) return CURRENCY_ALIASES[cleaned];
   if (/^[A-Z]{3}$/.test(cleaned)) return cleaned;
-  if (/^\d+(\.\d+)?$/.test(cleaned)) return 'USD';
-  return 'USD';
+  if (cleaned === '$' || cleaned === 'US$') return 'USD';
+  if (cleaned === '€') return 'EUR';
+  return null;
 }
 
 function toIsoDate(dateStr: string): string | null {
@@ -129,32 +137,36 @@ export class AiClientService {
   private totalTokens = 0;
 
   constructor(config: ConfigService) {
-    this.baseUrl = config.getOrThrow<string>('AI_SERVICE_URL');
-    this.apiKey = config.getOrThrow<string>('AI_SERVICE_API_KEY').trim();
-    this.promptSlug = config.getOrThrow<string>('MAIN_PROMPT_SLUG');
+    this.baseUrl = (config.get<string>('AI_SERVICE_URL') ?? '').trim();
+    this.apiKey = (config.get<string>('AI_SERVICE_API_KEY') ?? '').trim();
+    this.promptSlug = (config.get<string>('MAIN_PROMPT_SLUG') ?? '').trim();
     // Env-configurable: AI_TIMEOUT_MS (per-chunk). Default 45s.
     const raw = config.get<string>('AI_TIMEOUT_MS');
     const parsed = raw ? Number(raw) : 45_000;
     this.aiTimeoutMs = Number.isFinite(parsed) && parsed > 0 ? parsed : 45_000;
   }
 
+  isConfigured(): boolean {
+    return Boolean(this.baseUrl && this.apiKey && this.promptSlug);
+  }
+
   async extractProducts(ocrResult: OcrResultData): Promise<ExtractedProduct[]> {
     const allProducts: ExtractedProduct[] = [];
     this.totalTokens = 0;
+    const stats = { ok: 0, failed: 0 };
 
     for (const page of ocrResult.pages) {
       const chunks = this.chunkText(page.text, CHUNK_LINES);
 
       for (let i = 0; i < chunks.length; i++) {
-        const products = await this.callAi(
-          chunks[i],
-          page.page_number,
-          i + 1,
-          chunks.length,
+        const products = await this.callChunk(
+          () => this.callAi(chunks[i], page.page_number, i + 1, chunks.length),
+          stats,
         );
         allProducts.push(...products);
       }
     }
+    this.assertSomeChunkSucceeded(stats);
 
     const cleaned = this.cleanProducts(allProducts);
 
@@ -175,17 +187,16 @@ export class AiClientService {
     this.totalTokens = 0;
     const seenNames = new Set<string>();
     let totalProducts = 0;
+    const stats = { ok: 0, failed: 0 };
 
     for (const page of ocrResult.pages) {
       const chunks = this.chunkText(page.text, CHUNK_LINES);
       const pageProducts: ExtractedProduct[] = [];
 
       for (let i = 0; i < chunks.length; i++) {
-        const products = await this.callAi(
-          chunks[i],
-          page.page_number,
-          i + 1,
-          chunks.length,
+        const products = await this.callChunk(
+          () => this.callAi(chunks[i], page.page_number, i + 1, chunks.length),
+          stats,
         );
         pageProducts.push(...products);
       }
@@ -211,6 +222,8 @@ export class AiClientService {
       );
     }
 
+    this.assertSomeChunkSucceeded(stats);
+
     this.logger.log(
       `AI extraction complete: ${totalProducts} products across ${ocrResult.pages.length} pages (${this.totalTokens} tokens)`,
     );
@@ -222,17 +235,16 @@ export class AiClientService {
     this.totalTokens = 0;
     const chunks = this.chunkText(rawText, CHUNK_LINES);
     const allProducts: ExtractedProduct[] = [];
+    const stats = { ok: 0, failed: 0 };
 
     for (let i = 0; i < chunks.length; i++) {
-      const products = await this.callAiRaw(
-        {
-          raw_text: chunks[i],
-        },
-        i + 1,
-        chunks.length,
+      const products = await this.callChunk(
+        () => this.callAiRaw({ raw_text: chunks[i] }, i + 1, chunks.length),
+        stats,
       );
       allProducts.push(...products);
     }
+    this.assertSomeChunkSucceeded(stats);
 
     const cleaned = this.cleanProducts(allProducts);
 
@@ -259,12 +271,8 @@ export class AiClientService {
     total: number,
   ): Promise<ExtractedProduct[]> {
     const data = { raw_text: text };
-
-    console.log(
-      `--- AI REQUEST (page ${pageNum}, chunk ${chunk}/${total}) ---`,
-    );
-    console.log(
-      JSON.stringify({ prompt_slug: this.promptSlug, data }, null, 2),
+    this.logger.debug(
+      `AI request page ${pageNum}, chunk ${chunk}/${total} (${text.length} chars)`,
     );
 
     return this.callAiRaw(data, chunk, total);
@@ -275,6 +283,13 @@ export class AiClientService {
     chunk?: number,
     total?: number,
   ): Promise<ExtractedProduct[]> {
+    if (!this.isConfigured()) {
+      raise('AI_SERVICE_ERROR', {
+        message:
+          'Product extraction is not available: the AI gateway is not configured.',
+        details: { reason: 'not_configured' },
+      });
+    }
     const requestBody = {
       prompt_slug: this.promptSlug,
       data,
@@ -327,9 +342,6 @@ export class AiClientService {
     if (!response.ok) {
       const errorText = await response.text().catch(() => '');
       const truncated = errorText.slice(0, 500);
-      console.log(`--- AI RESPONSE ${label} (ERROR) ---`);
-      console.log(`Status: ${response.status}`);
-      console.log(truncated);
       this.logger.error(
         `AI service error ${label} (${response.status}): ${truncated}`,
       );
@@ -340,8 +352,9 @@ export class AiClientService {
 
     const aiResponse = (await response.json()) as AiChatResponse;
 
-    console.log(`--- AI RESPONSE ${label} ---`);
-    console.log(JSON.stringify(aiResponse, null, 2));
+    this.logger.debug(
+      `AI response ${label}: model=${aiResponse.model}, tokens=${aiResponse.usage?.total_tokens ?? '?'}`,
+    );
 
     if (!aiResponse.content) {
       this.logger.error(`AI service returned empty content ${label}`);
@@ -476,77 +489,136 @@ export class AiClientService {
     return deduplicated;
   }
 
-  private parseProducts(content: string): ExtractedProduct[] {
-    let json = content.trim();
-
-    if (json.startsWith('```')) {
-      const end = json.indexOf('\n');
-      json = end !== -1 ? json.slice(end + 1) : json.slice(3);
-      if (json.endsWith('```')) json = json.slice(0, -3);
-    }
-
-    json = json.trim();
-
-    let parsed: unknown;
-    try {
-      parsed = JSON.parse(json);
-    } catch {
+  /** Exposed for tests: tolerant parsing of a model reply into products. */
+  parseProducts(content: string): ExtractedProduct[] {
+    const items = extractJsonArray(content);
+    if (!items) {
       this.logger.error(
-        `Failed to parse AI response as JSON:\n${content.slice(0, 800)}`,
+        `AI response contained no product array: ${content.slice(0, 300)}`,
       );
       raise('AI_SERVICE_PARSE_ERROR', {
         details: { snippet: content.slice(0, 500) },
       });
     }
 
-    if (!Array.isArray(parsed)) {
-      this.logger.error(
-        `AI response is not an array: ${typeof parsed} — ${content.slice(0, 300)}`,
-      );
-      raise('AI_SERVICE_PARSE_ERROR', {
-        details: { snippet: content.slice(0, 500) },
-      });
-    }
+    const num = (v: unknown): number | null => {
+      if (v == null || v === '') return null;
+      if (typeof v === 'number') return Number.isFinite(v) ? v : null;
+      return typeof v === 'string' ? parseNumber(v) : null;
+    };
+    const str = (v: unknown): string | null =>
+      typeof v === 'string' && v.trim() ? v.trim() : null;
 
     const result: ExtractedProduct[] = [];
-
-    for (let i = 0; i < parsed.length; i++) {
-      const item = parsed[i] as Record<string, unknown>;
-
-      if (!item.productName || typeof item.productName !== 'string') {
+    items.forEach((raw, i) => {
+      if (!raw || typeof raw !== 'object') return;
+      const item = raw as Record<string, unknown>;
+      const productName =
+        str(item.productName) ?? str(item.name) ?? str(item.designation);
+      if (!productName) {
         this.logger.warn(
           `Product at index ${i} missing productName — skipping`,
         );
-        continue;
+        return;
       }
-
       result.push({
-        productName: item.productName,
-        description:
-          typeof item.description === 'string' ? item.description : null,
-        unitPrice:
-          item.unitPrice != null &&
-          item.unitPrice !== '' &&
-          !Number.isNaN(Number(item.unitPrice))
-            ? Number(item.unitPrice)
-            : null,
-        currency: typeof item.currency === 'string' ? item.currency : null,
-        discountPercent:
-          item.discountPercent != null ? Number(item.discountPercent) : null,
-        quantity: item.quantity != null ? Number(item.quantity) : null,
-        promoQuantity:
-          item.promoQuantity != null ? Number(item.promoQuantity) : null,
-        freeQuantity:
-          item.freeQuantity != null ? Number(item.freeQuantity) : null,
-        manufacturer:
-          typeof item.manufacturer === 'string' ? item.manufacturer : null,
+        productName,
+        description: str(item.description),
+        unitPrice: num(item.unitPrice ?? item.price),
+        currency: str(item.currency),
+        discountPercent: num(item.discountPercent ?? item.discount),
+        quantity: num(item.quantity),
+        promoQuantity: num(item.promoQuantity),
+        freeQuantity: num(item.freeQuantity ?? item.freeUnits),
+        manufacturer: str(item.manufacturer),
         expiryDate:
           typeof item.expiryDate === 'string'
             ? toIsoDate(item.expiryDate)
             : null,
       });
-    }
-
+    });
     return result;
   }
+
+  /**
+   * Runs one chunk; a chunk whose reply can't be parsed is skipped (logged)
+   * instead of failing the whole catalog. Network/timeout errors still throw.
+   */
+  private async callChunk(
+    run: () => Promise<ExtractedProduct[]>,
+    stats: { ok: number; failed: number },
+  ): Promise<ExtractedProduct[]> {
+    try {
+      const products = await run();
+      stats.ok++;
+      return products;
+    } catch (err) {
+      const code =
+        err instanceof HttpException
+          ? (err.getResponse() as { code?: string } | string | null)
+          : null;
+      if (
+        code &&
+        typeof code === 'object' &&
+        code.code === 'AI_SERVICE_PARSE_ERROR'
+      ) {
+        stats.failed++;
+        return [];
+      }
+      throw err;
+    }
+  }
+
+  private assertSomeChunkSucceeded(stats: { ok: number; failed: number }) {
+    if (stats.ok === 0 && stats.failed > 0) {
+      raise('AI_SERVICE_PARSE_ERROR', {
+        details: { failedChunks: stats.failed },
+      });
+    }
+    if (stats.failed > 0) {
+      this.logger.warn(
+        `AI extraction: ${stats.failed} chunk(s) unparseable and skipped, ${stats.ok} succeeded`,
+      );
+    }
+  }
+}
+
+/**
+ * Pulls the product array out of a model reply: bare JSON, fenced code
+ * blocks, prose around the JSON, or an object wrapping the array
+ * ({"products": [...]}).
+ */
+export function extractJsonArray(content: string): unknown[] | null {
+  const candidates: string[] = [];
+  const trimmed = content.trim();
+  candidates.push(trimmed);
+  const fence = trimmed.match(/```(?:json)?\s*([\s\S]*?)```/i);
+  if (fence) candidates.push(fence[1].trim());
+  const firstBracket = trimmed.indexOf('[');
+  const lastBracket = trimmed.lastIndexOf(']');
+  if (firstBracket !== -1 && lastBracket > firstBracket) {
+    candidates.push(trimmed.slice(firstBracket, lastBracket + 1));
+  }
+  const firstBrace = trimmed.indexOf('{');
+  const lastBrace = trimmed.lastIndexOf('}');
+  if (firstBrace !== -1 && lastBrace > firstBrace) {
+    candidates.push(trimmed.slice(firstBrace, lastBrace + 1));
+  }
+
+  for (const c of candidates) {
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(c);
+    } catch {
+      continue;
+    }
+    if (Array.isArray(parsed)) return parsed as unknown[];
+    if (parsed && typeof parsed === 'object') {
+      const arr = Object.values(parsed as Record<string, unknown>).find(
+        Array.isArray,
+      );
+      if (arr) return arr as unknown[];
+    }
+  }
+  return null;
 }

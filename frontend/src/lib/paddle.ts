@@ -43,6 +43,9 @@ function loadScript(): Promise<void> {
 export function initializePaddle(): Promise<void> {
   if (!initializePromise) {
     initializePromise = (async () => {
+      if (!env.NEXT_PUBLIC_PADDLE_CLIENT_TOKEN) {
+        throw new Error('Online payment is not configured yet.');
+      }
       await loadScript();
       if (!window.Paddle) {
         throw new Error('Paddle.js failed to initialize');

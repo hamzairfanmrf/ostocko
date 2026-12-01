@@ -19,10 +19,10 @@ model SupplierProduct {
 
   // Product details (mirrors CatalogProduct fields for reuse)
   productName     String
-  description     String?  @db.Text
-  unitPrice       Decimal? @db.Decimal(10, 2)
+  description     String?   @db.Text
+  unitPrice       Decimal?  @db.Decimal(10, 2)
   currency        String? // ISO 4217, e.g. USD, DZD
-  discountPercent Decimal? @db.Decimal(5, 2)
+  discountPercent Decimal?  @db.Decimal(5, 2)
   quantity        Int? // stock / pack size
   promoQuantity   Int? // buy X
   freeQuantity    Int? // get Y free
@@ -31,11 +31,16 @@ model SupplierProduct {
   // Image URL for product image (e.g. uploaded product photo)
   imageUrl        String? // URL to product image
   // Visibility toggle — supplier can hide without soft-deleting
-  isActive Boolean @default(true)
+  isActive        Boolean   @default(true)
+
+  // Short-dated / clearance deal: stock the supplier wants to move before
+  // expiry, offered at `clearancePrice`. Listed in the pharmacy deals feed.
+  isClearance    Boolean  @default(false)
+  clearancePrice Decimal? @db.Decimal(10, 2)
 
   // Creator tracking
   createdById String
-  createdBy   User @relation("SupplierProductCreator", fields: [createdById], references: [id])
+  createdBy   User   @relation("SupplierProductCreator", fields: [createdById], references: [id])
 
   // Metadata
   createdAt DateTime @default(now())
@@ -50,6 +55,7 @@ model SupplierProduct {
   @@index([organizationId, createdAt])
   @@index([catalogId])
   @@index([deletedAt])
+  @@index([isClearance, expiryDate])
   @@index([organizationId], map: "supplier_products_active_org_idx", where: { deletedAt: null, isActive: true })
   @@map("supplier_products")
 }

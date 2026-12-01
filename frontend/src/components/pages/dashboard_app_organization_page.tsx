@@ -79,6 +79,7 @@ function OrganizationSettingsView() {
   const [discoveryScope, setDiscoveryScope] = useState<
     'CITY' | 'MUNICIPALITY' | 'STATE' | 'COUNTRY' | 'ANYWHERE'
   >('CITY');
+  const [minOrderAmount, setMinOrderAmount] = useState('');
   const [activeTab, setActiveTab] = useState<'org' | 'contact' | 'location'>('org');
   const [verificationSheetOpen, setVerificationSheetOpen] = useState(false);
   const [errors, setErrors] = useState<
@@ -174,6 +175,7 @@ function OrganizationSettingsView() {
       setContactPhone(org.contactPhone || '');
       setContactUserId((org as unknown as { contactUserId?: string }).contactUserId || (org as unknown as { contactUser?: { id: string } }).contactUser?.id || '');
       if (org.discoveryScope) setDiscoveryScope(org.discoveryScope);
+      setMinOrderAmount(org.minOrderAmount != null ? String(org.minOrderAmount) : '');
     }
   }, [org]);
   /* eslint-enable react-hooks/set-state-in-effect */
@@ -240,8 +242,9 @@ function OrganizationSettingsView() {
       contactEmail !== (org?.contactEmail ?? '') ||
       contactPhone !== (org?.contactPhone ?? '') ||
       contactUserId !== (((org as unknown as { contactUserId?: string } | null)?.contactUserId ?? (org as unknown as { contactUser?: { id: string } } | null)?.contactUser?.id) ?? '') ||
-      discoveryScope !== (org?.discoveryScope ?? 'CITY'),
-    [name, email, phone, address, city, municipality, state, country, pinCode, website, logoUrl, contactPerson, contactEmail, contactPhone, contactUserId, discoveryScope, org],
+      discoveryScope !== (org?.discoveryScope ?? 'CITY') ||
+      minOrderAmount !== (org?.minOrderAmount != null ? String(org.minOrderAmount) : ''),
+    [minOrderAmount, name, email, phone, address, city, municipality, state, country, pinCode, website, logoUrl, contactPerson, contactEmail, contactPhone, contactUserId, discoveryScope, org],
   );
 
   const handleSave = () => {
@@ -251,7 +254,7 @@ function OrganizationSettingsView() {
     }
     const sanitize = (v: string) => (v === '' ? undefined : v);
     updateMutation.mutate(
-      { name, email, phone, address, city, municipality, state, country, pinCode, website, logoUrl, contactPerson: sanitize(contactPerson), contactEmail: sanitize(contactEmail), contactPhone: sanitize(contactPhone), contactUserId: contactUserId || null, discoveryScope },
+      { name, email, phone, address, city, municipality, state, country, pinCode, website, logoUrl, contactPerson: sanitize(contactPerson), contactEmail: sanitize(contactEmail), contactPhone: sanitize(contactPhone), contactUserId: contactUserId || null, discoveryScope, ...(isSupplier ? { minOrderAmount: minOrderAmount.trim() === '' ? null : Math.max(0, Number(minOrderAmount) || 0) } : {}) },
       {
         onSuccess: () => {
           toast.success(tCommon('success'));
@@ -468,6 +471,20 @@ function OrganizationSettingsView() {
                           <label className="text-sm font-medium text-foreground">{t('preferredCurrency')}</label>
                           <CurrencySelector />
                         </div>
+                        {isSupplier && (
+                          <div className="flex flex-col gap-1.5">
+                            <FormInput
+                              label={t('minOrderAmountLabel')}
+                              type="number"
+                              min={0}
+                              step="0.01"
+                              placeholder="0.00"
+                              value={minOrderAmount}
+                              onChange={(e) => setMinOrderAmount(e.target.value)}
+                            />
+                            <p className="text-xs text-muted-foreground">{t('minOrderAmountHint')}</p>
+                          </div>
+                        )}
                       </div>
                     </div>
                   )}

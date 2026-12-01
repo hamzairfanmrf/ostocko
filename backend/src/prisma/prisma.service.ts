@@ -10,19 +10,11 @@ export class PrismaService
 {
   constructor(config: ConfigService) {
     const databaseUrl = config.getOrThrow<string>('DATABASE_URL');
-    const isLocalhost =
-      databaseUrl.includes('localhost') || databaseUrl.includes('127.0.0.1');
-
     const adapter = new PrismaPg({
       connectionString: databaseUrl,
-      // Only enable SSL for non-localhost connections (production/managed databases)
-      ...(isLocalhost
-        ? {}
-        : {
-            ssl: {
-              rejectUnauthorized: false,
-            },
-          }),
+      ...(shouldUseSsl(databaseUrl, config.get<string>('DATABASE_SSL'))
+        ? { ssl: { rejectUnauthorized: false } }
+        : {}),
     });
     super({ adapter });
   }
@@ -34,4 +26,26 @@ export class PrismaService
   async onModuleDestroy(): Promise<void> {
     await this.$disconnect();
   }
+}
+
+/**
+ * Whether to encrypt the database connection.
+ *  - DATABASE_SSL=true|false decides when set;
+ *  - otherwise `sslmode=disable` in the URL switches it off;
+ *  - otherwise SSL is used for every host except localhost (managed
+ *    databases require it; a database on the same machine does not offer it).
+ * A database in the same Docker network (host `postgres`) is not localhost,
+ * so docker-compose sets DATABASE_SSL=false explicitly.
+ */
+export function shouldUseSsl(
+  databaseUrl: string,
+  override: string | undefined,
+): boolean {
+  const flag = override?.trim().toLowerCase();
+  if (flag === 'true' || flag === '1') return true;
+  if (flag === 'false' || flag === '0') return false;
+  if (/[?&]sslmode=disable\b/i.test(databaseUrl)) return false;
+  return !(
+    databaseUrl.includes('localhost') || databaseUrl.includes('127.0.0.1')
+  );
 }

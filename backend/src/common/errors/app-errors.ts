@@ -27,6 +27,18 @@ const ERRORS = {
   // Auth — signup / login
   EMAIL_ALREADY_EXISTS: [409, 'A user with this email already exists'],
   INVALID_CREDENTIALS: [401, 'Invalid email or password'],
+  TWO_FACTOR_REQUIRED: [
+    403,
+    'Enter the 6-digit code from your authenticator app',
+  ],
+  TWO_FACTOR_SETUP_REQUIRED: [
+    403,
+    'Two-step login must be set up before you can sign in',
+  ],
+  TWO_FACTOR_INVALID: [
+    400,
+    'That code is not valid. Check the time on your phone and try the next code.',
+  ],
   EMAIL_NOT_VERIFIED: [401, 'Please verify your email before signing in'],
   EMAIL_ALREADY_VERIFIED: [
     409,
@@ -256,6 +268,31 @@ const ERRORS = {
   EXTERNAL_SUPPLIER_ALREADY_EXISTS: [
     409,
     'A supplier with this name or email already exists',
+  ],
+
+  // Clearance deals
+  CLEARANCE_INVALID: [
+    400,
+    'A clearance deal needs an expiry date and a clearance price lower than the unit price.',
+  ],
+
+  // Price checks
+  PRICE_CHECK_NOT_FOUND: [404, 'Price check not found'],
+  PRICE_CHECK_NO_LINES: [
+    400,
+    'No product lines could be read. Use a spreadsheet with a product name column (and ideally quantity and price), or one product per line.',
+  ],
+  PRICE_CHECK_NOT_READY: [
+    409,
+    'This price check is still being read or could not be read.',
+  ],
+  PRICE_CHECK_NOTHING_TO_ORDER: [
+    400,
+    'No line in this price check can be requested from suppliers.',
+  ],
+  PRICE_CHECK_TOO_MANY_LINES: [
+    400,
+    'This list is too long. Split it into files of at most 1,000 lines.',
   ],
 
   // Catalog import

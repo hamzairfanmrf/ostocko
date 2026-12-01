@@ -35,7 +35,9 @@ describe('PhoneInput', () => {
     render(<PhoneInput country="US" onCountryChange={onCountryChange} />);
 
     await user.click(screen.getByRole('button', { name: 'Country' }));
-    const indiaOption = await screen.findByRole('button', { name: /India/ });
+    // The list renders lazily (first page only), so search like a user would.
+    await user.type(await screen.findByPlaceholderText('Search country...'), 'India');
+    const indiaOption = await screen.findByRole('button', { name: /^India/ });
     await user.click(indiaOption);
 
     expect(onCountryChange).toHaveBeenCalledWith('IN');

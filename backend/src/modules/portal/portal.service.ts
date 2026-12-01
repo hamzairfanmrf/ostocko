@@ -319,6 +319,17 @@ export class PortalService {
     };
   }
 
+  /** Quoted lines must reference items of the invitation's own RFQ. */
+  private assertItemsBelongToRfq(
+    rfq: { items: Array<{ id: string }> },
+    items: Array<{ rfqItemId: string }>,
+  ): void {
+    const valid = new Set(rfq.items.map((i) => i.id));
+    if (items.some((i) => !valid.has(i.rfqItemId))) {
+      raise('QUOTATION_INVALID_ITEM');
+    }
+  }
+
   async saveDraft(token: string, dto: CreateQuotationDto) {
     const invitation = await this.validateToken(token);
     const extSupplierId = invitation.externalSupplier.id;
@@ -327,6 +338,7 @@ export class PortalService {
     // Verify dto.rfqId matches
     if (dto.rfqId !== rfqId) raise('RFQ_NOT_FOUND');
 
+    this.assertItemsBelongToRfq(invitation.rfq, dto.items);
     this.assertUrgentItemRules(invitation.rfq, dto.items);
     await this.assertUrgentQuotationCapacity(
       rfqId,
@@ -427,6 +439,8 @@ export class PortalService {
       where: {
         id: quotationId,
         externalSupplierId: extSupplierId,
+        // A token is for one RFQ: it must not reach drafts on another.
+        rfqId: invitation.rfq.id,
         deletedAt: null,
       },
       include: { items: true },
@@ -441,6 +455,7 @@ export class PortalService {
     }
 
     if (dto.items) {
+      this.assertItemsBelongToRfq(invitation.rfq, dto.items);
       this.assertUrgentItemRules(invitation.rfq, dto.items);
     }
 
@@ -489,6 +504,8 @@ export class PortalService {
       where: {
         id: quotationId,
         externalSupplierId: extSupplierId,
+        // A token is for one RFQ: it must not reach drafts on another.
+        rfqId: invitation.rfq.id,
         deletedAt: null,
       },
       include: { items: true },
@@ -555,6 +572,8 @@ export class PortalService {
       where: {
         id: quotationId,
         externalSupplierId: extSupplierId,
+        // A token is for one RFQ: it must not reach drafts on another.
+        rfqId: invitation.rfq.id,
         deletedAt: null,
       },
       include: { items: true },

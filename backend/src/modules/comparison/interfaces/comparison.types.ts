@@ -60,6 +60,23 @@ export interface ComparisonProduct {
     supplierId: string;
     badge: string;
     reason: string;
+    /** 0–100 weighted score of the recommended offer. */
+    score?: number;
+    /** Machine codes the UI translates (see recommendation.engine.ts). */
+    reasonCodes?: string[];
+    warnings?: string[];
+    savingsVsAveragePercent?: number | null;
+    /** Suggested purchase — several entries when a split is needed. */
+    allocations?: Array<{
+      supplierId: string;
+      supplierName: string;
+      quotationId: string;
+      quotationItemId: string;
+      quantity: number;
+      effectiveUnitCost: number;
+    }>;
+    coveredQuantity?: number;
+    estimatedTotal?: number;
   } | null;
 }
 

@@ -37,6 +37,7 @@ export function SupplierProductSheet({ product, isOpen, onClose }: Props) {
   const expiryDate = useWatch({ control, name: 'expiryDate' }) as string | undefined;
   const catalogIdValue = useWatch({ control, name: 'catalogId' }) as string | undefined;
   const imageUrlValue = useWatch({ control, name: 'imageUrl' }) as string | undefined;
+  const isClearanceValue = useWatch({ control, name: 'isClearance' }) as boolean | undefined;
 
   const { data: catalogsData } = useSupplierCatalogs({ limit: 100 });
   const catalogOptions = useMemo(() => {
@@ -60,8 +61,10 @@ export function SupplierProductSheet({ product, isOpen, onClose }: Props) {
       setValue('expiryDate', product.expiryDate ?? '');
       setValue('catalogId', (product as { catalogId?: string | null }).catalogId ?? '');
       setValue('isActive', product.isActive);
+      setValue('isClearance', product.isClearance ?? false);
+      setValue('clearancePrice', product.clearancePrice ?? '' as unknown as number);
     } else {
-      reset({ isActive: true, productName: '', description: '', imageUrl: '', catalogId: '' } as unknown as SupplierProductInput);
+      reset({ isActive: true, isClearance: false, clearancePrice: '', productName: '', description: '', imageUrl: '', catalogId: '' } as unknown as SupplierProductInput);
     }
   }, [product, setValue, reset]);
 
@@ -77,6 +80,9 @@ export function SupplierProductSheet({ product, isOpen, onClose }: Props) {
     if (cleaned.quantity === '') cleaned.quantity = undefined;
     if (cleaned.promoQuantity === '') cleaned.promoQuantity = undefined;
     if (cleaned.freeQuantity === '') cleaned.freeQuantity = undefined;
+    cleaned.isClearance = Boolean(cleaned.isClearance);
+    // Switching the deal off clears its price on the server.
+    if (!cleaned.isClearance || cleaned.clearancePrice === '') cleaned.clearancePrice = cleaned.isClearance ? undefined : null;
     // currency is auto-resolved from org settings on backend — never send from UI
     cleaned.currency = undefined;
     if (isEdit && product) {
@@ -120,7 +126,20 @@ export function SupplierProductSheet({ product, isOpen, onClose }: Props) {
             </div>
             <SearchableSelect label={t('catalogOptional')} value={catalogIdValue ?? ''} onChange={(val) => setValue('catalogId', (val as string) || '')} options={catalogOptions} placeholder={t('selectCatalog')} searchPlaceholder={t('searchCatalogs')} error={errors.catalogId?.message} />
             <FormInput label={t('manufacturer')} placeholder={t('manufacturerPlaceholder')} error={errors.manufacturer?.message} className="h-11" {...register('manufacturer')} />
-            <DatePicker label={t('expiryDate')} value={expiryDate} onChange={(val) => setValue('expiryDate', val as string)} min={todayDateString()} />
+            <DatePicker label={t('expiryDate')} value={expiryDate} onChange={(val) => setValue('expiryDate', val as string, { shouldValidate: Boolean(errors.expiryDate) })} min={todayDateString()} />
+            {errors.expiryDate?.message && <p className="text-sm text-destructive -mt-3">{errors.expiryDate.message}</p>}
+            <div className="rounded-lg border border-border p-3 space-y-3">
+              <label className="flex items-start gap-2 text-sm">
+                <input type="checkbox" {...register('isClearance')} className="rounded mt-0.5" />
+                <span>
+                  <span className="font-medium text-foreground">{t('clearanceToggle')}</span>
+                  <span className="block text-xs text-muted-foreground">{t('clearanceHint')}</span>
+                </span>
+              </label>
+              {isClearanceValue && (
+                <FormInput label={t('clearancePrice')} type="number" step="0.01" placeholder="0.00" error={errors.clearancePrice?.message} className="h-11" {...register('clearancePrice')} />
+              )}
+            </div>
             <label className="flex items-center gap-2 text-sm">
               <input type="checkbox" {...register('isActive')} className="rounded" /> {t('visible')}
             </label>

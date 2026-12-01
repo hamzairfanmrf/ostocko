@@ -3,7 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import { ApiExcludeController } from '@nestjs/swagger';
 import { Public } from '@/common/decorators/public.decorator';
 
-import { createHmac } from 'node:crypto';
+import { createHmac, timingSafeEqual } from 'node:crypto';
 import { CatalogImportService } from './catalog-import.service';
 import type { OcrWebhookPayload } from './ocr-client.service';
 import type { Request, Response } from 'express';
@@ -14,19 +14,19 @@ const SIGNATURE_TOLERANCE_SECONDS = 300;
 @Controller('ocr-webhook')
 export class OcrWebhookController {
   private readonly logger = new Logger(OcrWebhookController.name);
-  private readonly webhookSecret: string;
+  private readonly webhookSecret: string | undefined;
 
   constructor(
     config: ConfigService,
     private readonly catalogService: CatalogImportService,
   ) {
-    this.webhookSecret = config.getOrThrow<string>('OCR_WEBHOOK_SECRET');
-
-    const masked =
-      this.webhookSecret.length > 8
-        ? this.webhookSecret.slice(0, 4) + '***' + this.webhookSecret.slice(-4)
-        : '(too-short)';
-    console.log(`[OCR Webhook] Secret loaded: ${masked}`);
+    this.webhookSecret =
+      config.get<string>('OCR_WEBHOOK_SECRET')?.trim() || undefined;
+    if (!this.webhookSecret) {
+      this.logger.warn(
+        'OCR_WEBHOOK_SECRET is not set — OCR webhooks will be rejected until it is configured',
+      );
+    }
   }
 
   @Public()
@@ -36,43 +36,12 @@ export class OcrWebhookController {
     @Res() res: Response,
     @RawBody() rawBody: Buffer,
   ): void {
-    const signature = req.headers['x-ocr-signature'] as string | undefined;
-    const requestId = req.headers['x-ocr-request-id'] as string | undefined;
-    const timestampStr = req.headers['x-ocr-timestamp'] as string | undefined;
-
-    if (!signature || !requestId || !timestampStr) {
-      this.logger.warn('Missing webhook headers');
-      res.status(401).json({ error: 'Missing webhook headers' });
+    const rejection = verifyOcrWebhook(this.webhookSecret, req, rawBody);
+    if (rejection) {
+      this.logger.warn(`Rejected OCR webhook: ${rejection.error}`);
+      res.status(rejection.status).json({ error: rejection.error });
       return;
     }
-
-    const timestamp = parseInt(timestampStr, 10);
-    if (Number.isNaN(timestamp)) {
-      res.status(401).json({ error: 'Invalid timestamp' });
-      return;
-    }
-
-    const now = Math.floor(Date.now() / 1000);
-    if (Math.abs(now - timestamp) > SIGNATURE_TOLERANCE_SECONDS) {
-      this.logger.warn(`Webhook timestamp expired: ${timestamp}`);
-      res.status(401).json({ error: 'Timestamp expired' });
-      return;
-    }
-
-    const bodyStr = rawBody.toString('utf-8');
-    const message = `${timestamp}:${requestId}:${bodyStr}`;
-    const expectedSig = createHmac('sha256', this.webhookSecret)
-      .update(message)
-      .digest('hex');
-
-    console.log('--- OCR WEBHOOK VERIFICATION (SKIPPED) ---');
-    console.log(`  Request ID: ${requestId}`);
-    console.log(`  Timestamp: ${timestamp}`);
-    console.log(`  Signature (received): ${signature}`);
-    console.log(`  Signature (expected): ${expectedSig}`);
-    console.log(`  Body length: ${bodyStr.length}`);
-    console.log(`  Body (first 200): ${bodyStr.slice(0, 200)}`);
-    console.log('  → Check disabled temporarily');
 
     const payload = req.body as OcrWebhookPayload;
 
@@ -105,4 +74,65 @@ export class OcrWebhookController {
         });
     }
   }
+}
+
+/**
+ * Verifies an OCR service callback: HMAC-SHA256 over
+ * `timestamp:requestId:rawBody` with the shared secret, within a 5-minute
+ * window. Returns null when valid, or the HTTP status + error to reply with.
+ * Shared by every controller the OCR service calls back.
+ */
+export function verifyOcrWebhook(
+  secret: string | undefined,
+  req: Request,
+  rawBody: Buffer | undefined,
+): { status: number; error: string } | null {
+  if (!secret) return { status: 503, error: 'OCR webhook not configured' };
+
+  const signature = req.headers['x-ocr-signature'] as string | undefined;
+  const requestId = req.headers['x-ocr-request-id'] as string | undefined;
+  const timestampStr = req.headers['x-ocr-timestamp'] as string | undefined;
+  if (!signature || !requestId || !timestampStr) {
+    return { status: 401, error: 'Missing webhook headers' };
+  }
+
+  const timestamp = parseInt(timestampStr, 10);
+  if (Number.isNaN(timestamp)) {
+    return { status: 401, error: 'Invalid timestamp' };
+  }
+  const now = Math.floor(Date.now() / 1000);
+  if (Math.abs(now - timestamp) > SIGNATURE_TOLERANCE_SECONDS) {
+    return { status: 401, error: 'Timestamp expired' };
+  }
+
+  if (!rawBody) return { status: 400, error: 'Missing body' };
+  const message = `${timestamp}:${requestId}:${rawBody.toString('utf-8')}`;
+  const expectedSig = createHmac('sha256', secret)
+    .update(message)
+    .digest('hex');
+  if (!signaturesMatch(signature, expectedSig)) {
+    return { status: 401, error: 'Invalid signature' };
+  }
+  return null;
+}
+
+/** Constant-time comparison of two hex signatures (accepts an optional `sha256=` prefix). */
+export function signaturesMatch(
+  received: string,
+  expectedHex: string,
+): boolean {
+  const normalized = received
+    .trim()
+    .replace(/^sha256=/i, '')
+    .toLowerCase();
+  if (
+    !/^[0-9a-f]+$/.test(normalized) ||
+    normalized.length !== expectedHex.length
+  ) {
+    return false;
+  }
+  return timingSafeEqual(
+    Buffer.from(normalized, 'hex'),
+    Buffer.from(expectedHex, 'hex'),
+  );
 }

@@ -29,7 +29,9 @@ import { useAuth } from '@/lib/auth';
 import { api } from '@/lib/api';
 import type { PriorityFactor } from '@/types/comparison';
 import { FACTOR_PRIORITY, RECOMMENDED_FACTORS } from '@/types/comparison';
-import type { ComparisonProduct, ComparisonResponse } from '@/types/comparison';
+import type { ComparisonProduct, ComparisonResponse, ComparisonRecommendation, SuggestedAllocation } from '@/types/comparison';
+import { RecommendationSummary } from '@/components/quotations/RecommendationSummary';
+import { AdvisorPanel } from '@/components/quotations/AdvisorPanel';
 import type { AcceptQuotationInput } from '@/types/rfq';
 import { formatCurrency } from '@/lib/utils';
 import { useCurrencyContext } from '@/components/providers/CurrencyProvider';
@@ -109,8 +111,8 @@ function QuotationComparisonPage() {
   const [awardModal, setAwardModal] = useState<{ open: boolean; loading?: boolean; supplierId?: string; rfqItemId?: string }>({ open: false });
   const [modalProducts, setModalProducts] = useState<ComparisonProduct[] | null>(null);
   const modalProductsRef = useRef<ComparisonProduct[]>([]);
-  const [modalRecommendations, setModalRecommendations] = useState<Map<string, { supplierId: string; badge: string; reason: string }> | null>(null);
-  const modalRecommendationsRef = useRef<Map<string, { supplierId: string; badge: string; reason: string }>>(new Map());
+  const [modalRecommendations, setModalRecommendations] = useState<Map<string, ComparisonRecommendation> | null>(null);
+  const modalRecommendationsRef = useRef<Map<string, ComparisonRecommendation>>(new Map());
 
   const ctxMenu = useContextMenu();
   const [menuRow, setMenuRow] = useState<{ supplierId: string; supplierName: string; quotationId: string; rfqItemId: string } | null>(null);
@@ -182,7 +184,7 @@ function QuotationComparisonPage() {
   // against the actual quoted values) — see comparison-query.service. This map
   // is only a convenience for the award modal preselect.
   const recommendations = useMemo(() => {
-    const map = new Map<string, { supplierId: string; badge: string; reason: string }>();
+    const map = new Map<string, ComparisonRecommendation>();
     for (const p of allProducts) {
       if (p.recommendation) map.set(p.rfqItemId, p.recommendation);
     }
@@ -263,12 +265,9 @@ function QuotationComparisonPage() {
   const isLoading = rfqLoading || comparisonLoading;
   const isError = rfqError || comparisonError;
 
-  console.log('[ComparePage]', { rfqLoading, comparisonLoading, isLoading, rfqError, comparisonError, isError, hasRfq: !!rfq, allProducts: allProducts.length, activeFactors, queryError: (comparisonPages as unknown as { error?: string })?.error });
-
   if (isLoading) return <QuotationsListSkeleton />;
 
   if (isError || !rfq) {
-    console.log('[ComparePage] ERROR BRANCH HIT', { isError, rfqError, comparisonError, hasRfq: !!rfq });
     return (
       <PageContainer>
         <PageHeader title={tc('pageTitleError')} breadcrumb={[{ label: t('title'), href: ROUTES.PROCUREMENT }, { label: tc('pageTitleError') }]} />
@@ -317,6 +316,8 @@ function QuotationComparisonPage() {
         </InlineNotice>
       )}
 
+      {hasQuotes && !fullyOrdered && <AdvisorPanel rfqId={rfq.id} />}
+
       {/* KPI cards */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-6">
         <div className="rounded-lg border border-border bg-card p-3">
@@ -358,7 +359,7 @@ function QuotationComparisonPage() {
                       try {
                         const response = await api.get<ComparisonResponse>(`/api/rfqs/${id}/comparison?all=true`);
                         const fetchedProducts = response.data.products;
-                        const recs = new Map<string, { supplierId: string; badge: string; reason: string }>();
+                        const recs = new Map<string, ComparisonRecommendation>();
                         for (const p of fetchedProducts) {
                           if (p.recommendation) recs.set(p.rfqItemId, p.recommendation);
                         }
@@ -526,9 +527,7 @@ function QuotationComparisonPage() {
                                   <span className="text-[11px] text-muted-foreground">{tc('tableRemaining')} <span className={`font-medium ${(product.remainingQuantity ?? product.quantity) === 0 ? 'text-success' : 'text-foreground'}`}>{(product.remainingQuantity ?? product.quantity).toLocaleString()}</span></span>
                                 </div>
                                 <div className="text-[11px] text-muted-foreground mt-0.5">{tc('tableOffers')} <span className="font-medium text-foreground">{rowCount}</span></div>
-                                {rec && (
-                                  <div className="text-[10px] text-muted-foreground mt-1 leading-tight">{rec.reason}</div>
-                                )}
+                                {rec && <RecommendationSummary recommendation={rec} compact />}
                               </div>
                             </td>
                           )}
@@ -692,9 +691,7 @@ function QuotationComparisonPage() {
                           {product.specifications}
                         </div>
                       )}
-                      {rec && (
-                        <div className="text-[10px] text-muted-foreground mt-1 leading-tight">{rec.reason}</div>
-                      )}
+                      {rec && <RecommendationSummary recommendation={rec} compact />}
                     </div>
 
                     {rowCount === 0 || product.suppliers.length === 0 ? (
@@ -1060,7 +1057,7 @@ function AwardModal({
   products: ComparisonProduct[];
   preselectedSupplierId?: string;
   preselectedItemId?: string;
-  recommendations?: Map<string, { supplierId: string; badge: string; reason: string }>;
+  recommendations?: Map<string, ComparisonRecommendation>;
   onClose: () => void;
   mutation: ReturnType<typeof useAcceptQuotations>;
   tc: (key: string, values?: Record<string, string | number | Date>) => string;
@@ -1069,7 +1066,6 @@ function AwardModal({
 }) {
   const router = useRouter();
   const { preferredCurrency } = useCurrencyContext();
-  console.log('[AwardModal] products length:', products?.length, 'recommendations size:', recommendations?.size);
   const displayProducts = useMemo(() => {
     if (!products) return [];
     if (preselectedSupplierId && preselectedItemId) {
@@ -1117,6 +1113,65 @@ function AwardModal({
 
   const allProducts = useMemo(() => products ?? [], [products]);
 
+  // Products where the engine suggested splitting the quantity across several
+  // suppliers. Pre-applied unless the modal was opened for one supplier; the
+  // user can switch any of them back to a single supplier.
+  const [splitItems, setSplitItems] = useState<Record<string, SuggestedAllocation[]>>(() => {
+    const init: Record<string, SuggestedAllocation[]> = {};
+    if (preselectedSupplierId) return init;
+    for (const product of displayProducts) {
+      const allocs = recommendations?.get(product.rfqItemId)?.allocations;
+      if (allocs && allocs.length > 1) init[product.rfqItemId] = allocs;
+    }
+    return init;
+  });
+
+  const applySingleSupplier = useCallback((rfqItemId: string) => {
+    setSplitItems((prev) => {
+      const next = { ...prev };
+      delete next[rfqItemId];
+      return next;
+    });
+  }, []);
+
+  const applySuggestedSplit = useCallback((rfqItemId: string) => {
+    const allocs = recommendations?.get(rfqItemId)?.allocations;
+    if (!allocs || allocs.length < 2) return;
+    setSplitItems((prev) => ({ ...prev, [rfqItemId]: allocs }));
+  }, [recommendations]);
+
+  /** What will actually be ordered for a product: split lines or the single selection. */
+  const linesFor = useCallback((rfqItemId: string) => {
+    const product = allProducts.find((p) => p.rfqItemId === rfqItemId);
+    if (!product) return [];
+    const split = splitItems[rfqItemId];
+    if (split) {
+      return split.flatMap((a) => {
+        const offer = product.suppliers.find((s) => s.quotationItemId === a.quotationItemId);
+        return offer && a.quantity > 0 ? [{ offer, quantity: a.quantity }] : [];
+      });
+    }
+    const input = awardInputs[rfqItemId];
+    if (!input?.supplierId || input.quantity < 1) return [];
+    const offer = product.suppliers.find((s) => s.supplierId === input.supplierId);
+    return offer ? [{ offer, quantity: input.quantity }] : [];
+  }, [allProducts, splitItems, awardInputs]);
+
+  const renderSplitCell = (rfqItemId: string, column: 'discount' | 'promo' | 'availability' | 'expiry' | 'unitPrice' | 'total') => {
+    if (!splitItems[rfqItemId]) return undefined;
+    const lines = linesFor(rfqItemId);
+    const qty = lines.reduce((a, l) => a + l.quantity, 0);
+    const total = lines.reduce((a, l) => a + l.offer.effectiveUnitCost * l.quantity, 0);
+    if (column === 'availability') return <StatusBadge variant="primary" label={tc('splitBadge')} dot />;
+    if (column === 'unitPrice') {
+      return <div className="text-right text-sm tabular-nums text-foreground">{qty > 0 ? formatCurrency(total / qty, preferredCurrency) : '—'}</div>;
+    }
+    if (column === 'total') {
+      return <div className="text-right text-sm font-semibold tabular-nums text-foreground">{formatCurrency(total, preferredCurrency)}</div>;
+    }
+    return <span className="text-[11px] text-muted-foreground">{tc('splitMixed')}</span>;
+  };
+
   const maxAward = useCallback((rfqItemId: string, supplierId: string): number => {
     if (!supplierId) return 0;
     const product = allProducts.find((p) => p.rfqItemId === rfqItemId);
@@ -1156,14 +1211,12 @@ function AwardModal({
     const allocations: AcceptQuotationInput['allocations'] = [];
 
     for (const product of allProducts) {
-      const input = awardInputs[product.rfqItemId];
-      if (!input?.supplierId || input.quantity < 1) continue;
-      const offer = product.suppliers.find((s) => s.supplierId === input.supplierId);
-      if (!offer) continue;
-      allocations.push({
-        quotationItemId: offer.quotationItemId,
-        awardedQuantity: Math.round(input.quantity),
-      });
+      for (const line of linesFor(product.rfqItemId)) {
+        allocations.push({
+          quotationItemId: line.offer.quotationItemId,
+          awardedQuantity: Math.round(line.quantity),
+        });
+      }
     }
 
     if (allocations.length === 0) {
@@ -1185,14 +1238,12 @@ function AwardModal({
   const totalCost = useMemo(() => {
     let sum = 0;
     for (const product of allProducts) {
-      const input = awardInputs[product.rfqItemId];
-      if (!input?.supplierId || input.quantity < 1) continue;
-      const offer = product.suppliers.find((s) => s.supplierId === input.supplierId);
-      if (!offer) continue;
-      sum += offer.effectiveUnitCost * input.quantity;
+      for (const line of linesFor(product.rfqItemId)) {
+        sum += line.offer.effectiveUnitCost * line.quantity;
+      }
     }
     return sum;
-  }, [allProducts, awardInputs]);
+  }, [allProducts, linesFor]);
 
   return (
     <div
@@ -1252,7 +1303,22 @@ function AwardModal({
                   const product = allProducts.find((p) => p.rfqItemId === item.id);
                   const input = awardInputs[item.id];
                   const candidates = product?.suppliers ?? [];
-                  if (candidates.length === 0) console.log('[SupplierColumn] NO candidates for item.id:', item.id, 'product found:', !!product, 'allProducts length:', allProducts.length);
+                  const split = splitItems[item.id];
+                  if (split) {
+                    return (
+                      <div className="max-w-[240px] flex flex-col gap-0.5">
+                        {split.map((a) => (
+                          <div key={a.quotationItemId} className="text-sm text-foreground truncate">
+                            {a.supplierName} <span className="text-muted-foreground tabular-nums">× {a.quantity.toLocaleString()}</span>
+                          </div>
+                        ))}
+                        <button type="button" onClick={() => applySingleSupplier(item.id)} className="self-start text-[11px] text-primary hover:underline">
+                          {tc('splitUseSingle')}
+                        </button>
+                      </div>
+                    );
+                  }
+                  const canSplit = !preselectedSupplierId && (recommendations?.get(item.id)?.allocations?.length ?? 0) > 1;
                   return (
                     <div className="max-w-[200px]">
                       <SearchableSelect
@@ -1265,6 +1331,11 @@ function AwardModal({
                         placeholder={tc('awardSelectSupplier')}
                         searchPlaceholder={tc('awardSearchSupplier')}
                       />
+                      {canSplit && (
+                        <button type="button" onClick={() => applySuggestedSplit(item.id)} className="mt-0.5 text-[11px] text-primary hover:underline">
+                          {tc('splitUseSuggested')}
+                        </button>
+                      )}
                     </div>
                   );
                 },
@@ -1291,7 +1362,11 @@ function AwardModal({
               {
                 header: tc('awardQty'),
                 id: 'awardQty',
-                cell: ({ row }) => (
+                cell: ({ row }) => splitItems[row.original.id] ? (
+                  <div className="text-right text-sm tabular-nums text-foreground">
+                    {linesFor(row.original.id).reduce((a, l) => a + l.quantity, 0).toLocaleString()}
+                  </div>
+                ) : (
                   <QtyCell
                     itemId={row.original.id}
                     allProducts={allProducts}
@@ -1307,6 +1382,8 @@ function AwardModal({
                 header: tc('awardDiscount'),
                 id: 'discount',
                 cell: ({ row }) => {
+                  const splitView = renderSplitCell(row.original.id, 'discount');
+                  if (splitView !== undefined) return splitView;
                   const input = awardInputs[row.original.id];
                   const product = allProducts.find((p) => p.rfqItemId === row.original.id);
                   const offer = product?.suppliers.find((s) => s.supplierId === input?.supplierId);
@@ -1320,6 +1397,8 @@ function AwardModal({
                 header: tc('awardPromo'),
                 id: 'promo',
                 cell: ({ row }) => {
+                  const splitView = renderSplitCell(row.original.id, 'promo');
+                  if (splitView !== undefined) return splitView;
                   const input = awardInputs[row.original.id];
                   const product = allProducts.find((p) => p.rfqItemId === row.original.id);
                   const offer = product?.suppliers.find((s) => s.supplierId === input?.supplierId);
@@ -1333,6 +1412,8 @@ function AwardModal({
                 header: tc('awardAvail'),
                 id: 'availability',
                 cell: ({ row }) => {
+                  const splitView = renderSplitCell(row.original.id, 'availability');
+                  if (splitView !== undefined) return splitView;
                   const input = awardInputs[row.original.id];
                   const product = allProducts.find((p) => p.rfqItemId === row.original.id);
                   const offer = product?.suppliers.find((s) => s.supplierId === input?.supplierId);
@@ -1350,6 +1431,8 @@ function AwardModal({
                 header: tc('awardExpiry'),
                 id: 'expiry',
                 cell: ({ row }) => {
+                  const splitView = renderSplitCell(row.original.id, 'expiry');
+                  if (splitView !== undefined) return splitView;
                   const input = awardInputs[row.original.id];
                   const product = allProducts.find((p) => p.rfqItemId === row.original.id);
                   const offer = product?.suppliers.find((s) => s.supplierId === input?.supplierId);
@@ -1367,6 +1450,8 @@ function AwardModal({
                 header: tc('awardEffCost'),
                 id: 'unitPrice',
                 cell: ({ row }) => {
+                  const splitView = renderSplitCell(row.original.id, 'unitPrice');
+                  if (splitView !== undefined) return splitView;
                   const input = awardInputs[row.original.id];
                   const product = allProducts.find((p) => p.rfqItemId === row.original.id);
                   const offer = product?.suppliers.find((s) => s.supplierId === input?.supplierId);
@@ -1381,6 +1466,8 @@ function AwardModal({
                 header: tc('awardTotal'),
                 id: 'total',
                 cell: ({ row }) => {
+                  const splitView = renderSplitCell(row.original.id, 'total');
+                  if (splitView !== undefined) return splitView;
                   const input = awardInputs[row.original.id];
                   const product = allProducts.find((p) => p.rfqItemId === row.original.id);
                   const offer = product?.suppliers.find((s) => s.supplierId === input?.supplierId);
@@ -1401,10 +1488,11 @@ function AwardModal({
         <div className="flex items-center justify-between px-6 py-4 border-t border-border bg-muted/30">
           <div className="flex items-center gap-6 text-sm text-muted-foreground">
             {(() => {
-              const selectedIds = new Set(Object.values(awardInputs).map((v) => v.supplierId).filter(Boolean));
+              const allLines = allProducts.map((p) => linesFor(p.rfqItemId));
+              const selectedIds = new Set(allLines.flat().map((l) => l.offer.supplierId));
               if (selectedIds.size === 0) return <span>{tc('awardNoSelection')}</span>;
-              const totalQty = Object.values(awardInputs).reduce((s, v) => s + (v.quantity > 0 ? v.quantity : 0), 0);
-              const itemCount = Object.values(awardInputs).filter((v) => v.quantity > 0).length;
+              const totalQty = allLines.flat().reduce((s, l) => s + l.quantity, 0);
+              const itemCount = allLines.filter((ls) => ls.length > 0).length;
               return (
                 <>
                   <span><strong className="text-foreground">{itemCount}</strong> {tc('awardItems')}</span>
@@ -1418,12 +1506,9 @@ function AwardModal({
             {(() => {
               let savings = 0;
               for (const product of allProducts) {
-                const input = awardInputs[product.rfqItemId];
-                if (!input?.supplierId || input.quantity < 1) continue;
-                const offer = product.suppliers.find((s) => s.supplierId === input.supplierId);
-                if (!offer) continue;
-                const lineNet = offer.effectiveUnitCost * input.quantity;
-                savings += offer.unitPrice * input.quantity - lineNet;
+                for (const { offer, quantity } of linesFor(product.rfqItemId)) {
+                  savings += offer.unitPrice * quantity - offer.effectiveUnitCost * quantity;
+                }
               }
               return (
                 <>

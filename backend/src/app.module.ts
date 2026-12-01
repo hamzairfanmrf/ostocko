@@ -19,13 +19,16 @@ import { NotificationModule } from '@/modules/notification/notification.module';
 import { ActivityModule } from '@/modules/activity/activity.module';
 import { UploadsModule } from '@/modules/uploads/uploads.module';
 import { ComparisonModule } from '@/modules/comparison/comparison.module';
+import { AdvisorModule } from '@/modules/advisor/advisor.module';
+import { PriceCheckModule } from '@/modules/price-check/price-check.module';
+import { DealsModule } from '@/modules/deals/deals.module';
+import { SavingsModule } from '@/modules/savings/savings.module';
 import { SuppliersModule } from '@/modules/suppliers/suppliers.module';
 import { CatalogImportModule } from '@/modules/catalog-import/catalog-import.module';
 import { SupplierProductsModule } from '@/modules/supplier-products/supplier-products.module';
 import { SupplierCatalogModule } from '@/modules/supplier-catalog/supplier-catalog.module';
 import { ExternalSuppliersModule } from '@/modules/external-suppliers/external-suppliers.module';
 import { PortalModule } from '@/modules/portal/portal.module';
-import { OptimizationModule } from '@/modules/optimization/optimization.module';
 import { BillingModule } from '@/modules/billing/billing.module';
 import { VerificationModule } from '@/modules/verification/verification.module';
 import { DashboardModule } from '@/modules/dashboard/dashboard.module';
@@ -41,10 +44,11 @@ import { ResponseInterceptor } from '@/common/interceptors/response.interceptor'
 import { HttpExceptionFilter } from '@/common/filters/http-exception.filter';
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
+import { validateEnv } from '@/config/env.validation';
 
 @Module({
   imports: [
-    ConfigModule.forRoot({ isGlobal: true }),
+    ConfigModule.forRoot({ isGlobal: true, validate: validateEnv }),
     ScheduleModule.forRoot(),
     ThrottlerModule.forRoot([{ ttl: 60000, limit: 60 }]),
     JwtModule.register({}),
@@ -63,13 +67,16 @@ import { AppService } from './app.service';
     ActivityModule,
     UploadsModule,
     ComparisonModule,
+    AdvisorModule,
+    PriceCheckModule,
+    DealsModule,
+    SavingsModule,
     SuppliersModule,
     CatalogImportModule,
     SupplierProductsModule,
     SupplierCatalogModule,
     ExternalSuppliersModule,
     PortalModule,
-    OptimizationModule,
     BillingModule,
     VerificationModule,
     DashboardModule,

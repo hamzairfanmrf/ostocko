@@ -1,0 +1,47 @@
+// ============================================================================
+// PRICE CHECK — pharmacy uploads its current order / invoice and sees, line by
+// line, what the same products cost from suppliers on the platform.
+// Lines are stored as JSON (immutable analysis snapshot); totals are columns
+// so savings reports can aggregate them.
+// ============================================================================
+
+enum PriceCheckStatus {
+  // Waiting for the OCR service to read a scanned PDF / photo.
+  PROCESSING
+  COMPLETED
+  FAILED
+}
+
+model PriceCheck {
+  id String @id @default(cuid())
+
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  createdById    String
+
+  name     String
+  fileName String?
+  // Pharmacy currency all totals are expressed in (ISO 4217)
+  currency String
+
+  lineCount        Int
+  matchedCount     Int
+  currentTotal     Decimal @db.Decimal(14, 2)
+  bestTotal        Decimal @db.Decimal(14, 2)
+  potentialSavings Decimal @db.Decimal(14, 2)
+
+  lines Json
+
+  status       PriceCheckStatus @default(COMPLETED)
+  // Set while a scanned document is with the OCR service.
+  ocrRequestId String?          @unique
+  errorMessage String?
+  // RFQ created from this check, if any.
+  rfqId        String?
+
+  createdAt DateTime  @default(now())
+  deletedAt DateTime?
+
+  @@index([organizationId, createdAt])
+  @@map("price_checks")
+}

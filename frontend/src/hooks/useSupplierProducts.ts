@@ -18,6 +18,8 @@ export interface SupplierProduct {
   manufacturer: string | null;
   expiryDate: string | null;
   isActive: boolean;
+  isClearance?: boolean;
+  clearancePrice?: number | null;
   createdAt: string;
   updatedAt: string;
   productImageUrl?: string | null;

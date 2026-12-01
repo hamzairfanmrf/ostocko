@@ -18,11 +18,20 @@ RUN pnpm fetch
 # ─── deps ────────────────────────────────────────────────────────────────────
 FROM fetch AS deps
 COPY package.json ./
+# The postinstall hook runs this script, so it must exist before `pnpm install`.
+COPY scripts/generate-geo.mjs ./scripts/generate-geo.mjs
 RUN pnpm install --frozen-lockfile --offline
 
 # ─── builder ─────────────────────────────────────────────────────────────────
 FROM deps AS builder
 COPY . .
+# NEXT_PUBLIC_* values are inlined into the browser bundle at build time.
+ARG NEXT_PUBLIC_API_URL=http://localhost:3001
+ARG NEXT_PUBLIC_PADDLE_CLIENT_TOKEN=
+ARG NEXT_PUBLIC_PADDLE_ENVIRONMENT=sandbox
+ENV NEXT_PUBLIC_API_URL=$NEXT_PUBLIC_API_URL \
+    NEXT_PUBLIC_PADDLE_CLIENT_TOKEN=$NEXT_PUBLIC_PADDLE_CLIENT_TOKEN \
+    NEXT_PUBLIC_PADDLE_ENVIRONMENT=$NEXT_PUBLIC_PADDLE_ENVIRONMENT
 # STANDALONE_BUILD=1 enables `output: 'standalone'` in next.config.ts.
 # Do NOT set this on Vercel — Vercel's own tracing breaks with standalone + pnpm
 # (ENOTDIR mkdir .../.pnpm/...). Vercel builds with the default (non-standalone) mode.

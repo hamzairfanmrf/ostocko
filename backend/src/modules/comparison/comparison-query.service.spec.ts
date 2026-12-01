@@ -9,6 +9,7 @@ describe('ComparisonQueryService', () => {
     comparisonSnapshot: { findUnique: jest.Mock };
     comparisonProduct: { findMany: jest.Mock };
     comparisonInsight: { findMany: jest.Mock };
+    rfq: { findFirst: jest.Mock };
   };
   let rebuildService: {
     rebuildForRfq: jest.Mock;
@@ -20,6 +21,9 @@ describe('ComparisonQueryService', () => {
       comparisonSnapshot: { findUnique: jest.fn() },
       comparisonProduct: { findMany: jest.fn() },
       comparisonInsight: { findMany: jest.fn() },
+      rfq: {
+        findFirst: jest.fn().mockResolvedValue({ requiredDeliveryDate: null }),
+      },
     };
     rebuildService = {
       rebuildForRfq: jest.fn().mockResolvedValue(undefined),
@@ -45,7 +49,34 @@ describe('ComparisonQueryService', () => {
   });
 
   describe('getComparison', () => {
-    const snap = { id: 'snap1', totalProducts: 5, totalSuppliers: 2 };
+    const snap = {
+      id: 'snap1',
+      organizationId: 'org1',
+      totalProducts: 5,
+      totalSuppliers: 2,
+    };
+
+    it('rejects an RFQ owned by another organization (no cross-tenant reads)', async () => {
+      prisma.rfq.findFirst.mockResolvedValue(null);
+      prisma.comparisonSnapshot.findUnique.mockResolvedValue({
+        ...snap,
+        organizationId: 'victim-org',
+      });
+      await expect(
+        service.getComparison('rfq1', 'attacker-org'),
+      ).rejects.toThrow('RFQ not found');
+      expect(prisma.comparisonProduct.findMany).not.toHaveBeenCalled();
+    });
+
+    it('never serves a snapshot built for a different organization', async () => {
+      prisma.comparisonSnapshot.findUnique.mockResolvedValue({
+        ...snap,
+        organizationId: 'someone-else',
+      });
+      const result = await service.getComparison('rfq1', 'org1');
+      expect(result.products).toEqual([]);
+      expect(prisma.comparisonProduct.findMany).not.toHaveBeenCalled();
+    });
 
     it('returns empty data when no snapshot exists and rebuild returns null', async () => {
       prisma.comparisonSnapshot.findUnique.mockResolvedValue(null);
@@ -132,11 +163,13 @@ describe('ComparisonQueryService', () => {
       });
       expect(result.products).toHaveLength(1);
       expect(result.products[0].productName).toBe('Paracetamol');
-      expect(result.products[0].recommendation).toEqual({
+      expect(result.products[0].recommendation).toMatchObject({
         supplierId: 's1',
         badge: 'Only supplier',
-        reason: 'Only supplier quoted',
       });
+      expect(result.products[0].recommendation?.reasonCodes).toContain(
+        'ONLY_SUPPLIER',
+      );
       expect(result.products[0].suppliers).toHaveLength(1);
       expect(result.products[0].suppliers[0].winners).toEqual([
         'price',
@@ -227,6 +260,7 @@ describe('ComparisonQueryService', () => {
     it('does not rebuild when snapshot has zero products AND zero totalProducts', async () => {
       prisma.comparisonSnapshot.findUnique.mockResolvedValue({
         id: 'snap-empty',
+        organizationId: 'org1',
         totalProducts: 0,
         totalSuppliers: 0,
       });
@@ -265,6 +299,7 @@ describe('ComparisonQueryService', () => {
       rebuildService.isSnapshotCurrencyStale.mockResolvedValue(false);
       prisma.comparisonSnapshot.findUnique.mockResolvedValue({
         id: 'snap-empty',
+        organizationId: 'org1',
         totalProducts: 0,
         totalSuppliers: 0,
       });
@@ -279,6 +314,7 @@ describe('ComparisonQueryService', () => {
     it('awards a tag to every tied supplier and recommends the first on identical quotes', async () => {
       prisma.comparisonSnapshot.findUnique.mockResolvedValue({
         id: 'snap1',
+        organizationId: 'org1',
         totalProducts: 1,
         totalSuppliers: 2,
         currency: 'CAD',
@@ -341,12 +377,13 @@ describe('ComparisonQueryService', () => {
         'moq',
       ]);
       expect(result.meta.bestPriceCount).toBe(1);
-      expect(result.products[0].recommendation).toEqual({
+      expect(result.products[0].recommendation).toMatchObject({
         supplierId: 's1',
         badge: 'Best Match',
-        reason:
-          'Best Price · Best Availability · Best Expiry · Best Discount · Lowest MOQ',
       });
+      expect(result.products[0].recommendation?.reasonCodes).toEqual(
+        expect.arrayContaining(['LOWEST_PRICE', 'FULL_STOCK']),
+      );
       expect(result.recommendedSuppliers).toHaveLength(1);
       expect(result.recommendedSuppliers[0].supplierId).toBe('s1');
     });
@@ -354,6 +391,7 @@ describe('ComparisonQueryService', () => {
     it('treats same expiry day — even at different times — as a tie', async () => {
       prisma.comparisonSnapshot.findUnique.mockResolvedValue({
         id: 'snap1',
+        organizationId: 'org1',
         totalProducts: 1,
         totalSuppliers: 2,
         currency: 'CAD',
@@ -412,6 +450,7 @@ describe('ComparisonQueryService', () => {
     it('returns no recommendation when the item is fully awarded', async () => {
       prisma.comparisonSnapshot.findUnique.mockResolvedValue({
         id: 'snap1',
+        organizationId: 'org1',
         totalProducts: 1,
         totalSuppliers: 2,
         currency: 'CAD',
@@ -466,6 +505,7 @@ describe('ComparisonQueryService', () => {
     it('only keeps tags for the selected priorities', async () => {
       prisma.comparisonSnapshot.findUnique.mockResolvedValue({
         id: 'snap1',
+        organizationId: 'org1',
         totalProducts: 1,
         totalSuppliers: 2,
         currency: 'CAD',
@@ -531,16 +571,19 @@ describe('ComparisonQueryService', () => {
       // expiry belongs to s2 but is filtered out — only price tags survive
       expect(s1.winners).toEqual(['price']);
       expect(s2.winners).toEqual([]);
-      expect(result.products[0].recommendation).toEqual({
+      expect(result.products[0].recommendation).toMatchObject({
         supplierId: 's1',
         badge: 'Best Match',
-        reason: 'Best Price',
       });
+      expect(result.products[0].recommendation?.reasonCodes).toContain(
+        'LOWEST_PRICE',
+      );
     });
 
     it('never tags or recommends an already-expired offer', async () => {
       prisma.comparisonSnapshot.findUnique.mockResolvedValue({
         id: 'snap1',
+        organizationId: 'org1',
         totalProducts: 1,
         totalSuppliers: 3,
         currency: 'CAD',
@@ -593,16 +636,19 @@ describe('ComparisonQueryService', () => {
       expect(byId.get('s1-expired')).toEqual([]);
       expect(byId.get('s2-valid')).toEqual(['price', 'availability', 'moq']);
       expect(byId.get('s3-valid')).toEqual(['availability', 'expiry', 'moq']);
-      expect(result.products[0].recommendation).toEqual({
+      expect(result.products[0].recommendation).toMatchObject({
         supplierId: 's2-valid',
         badge: 'Best Match',
-        reason: 'Best Price · Best Availability · Lowest MOQ',
       });
+      expect(result.products[0].recommendation?.reasonCodes).toContain(
+        'LOWEST_PRICE',
+      );
     });
 
     it('picks the lowest supplierId deterministically on identical offers', async () => {
       prisma.comparisonSnapshot.findUnique.mockResolvedValue({
         id: 'snap1',
+        organizationId: 'org1',
         totalProducts: 1,
         totalSuppliers: 2,
         currency: 'CAD',

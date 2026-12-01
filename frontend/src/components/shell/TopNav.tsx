@@ -7,6 +7,7 @@ import { useTranslations } from 'next-intl';
 import { useAuth } from '@/lib/auth';
 import { useRouteSearch } from '@/hooks/useRouteSearch';
 import { NotificationDropdown } from './NotificationDropdown';
+import { LanguageSwitcher } from '@/components/shared/LanguageSwitcher';
 import { NavbarSearch, MobileSearchBar } from './NavbarSearch';
 
 interface TopNavProps {
@@ -14,28 +15,11 @@ interface TopNavProps {
   onMenuClick?: () => void;
 }
 
-/** Maps a pathname segment to a display label */
-function segmentToLabel(segment: string): string {
-  const map: Record<string, string> = {
-    dashboard: 'Dashboard',
-    procurement: 'Procurement',
-    quotations: 'Quotations',
-    'purchase-orders': 'Purchase Orders',
-    suppliers: 'Suppliers',
-    'catalog-imports': 'Catalog Imports',
-    organization: 'Organization',
-    users: 'Users',
-    invitations: 'Invitations',
-    billing: 'Billing',
-    profile: 'Profile',
-    notifications: 'Notifications',
-    admin: 'Admin',
-    settings: 'Settings',
-  };
-  if (map[segment]) return map[segment];
-  // Detail pages carry a long alphanumeric id (cuid) as the last segment —
-  // never show the raw id in the breadcrumb.
-  if (/^[a-zA-Z0-9]{20,}$/.test(segment)) return 'Details';
+// Detail pages carry a long alphanumeric id (cuid) as a segment — never show
+// the raw id in the breadcrumb.
+const ID_SEGMENT = /^[a-zA-Z0-9]{20,}$/;
+
+function humanize(segment: string): string {
   return segment.charAt(0).toUpperCase() + segment.slice(1).replace(/-/g, ' ');
 }
 
@@ -47,7 +31,13 @@ export function TopNav({ onMenuClick }: TopNavProps) {
   const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
 
   const segments = pathname.split('/').filter(Boolean).filter((s) => s !== 'app' && s !== 'admin');
-  const pageTitle = segments.length > 0 ? segmentToLabel(segments[segments.length - 1]) : 'Dashboard';
+  const tCrumb = useTranslations('breadcrumbs');
+  /** Translated label for a pathname segment (falls back to the segment itself). */
+  const segmentToLabel = (segment: string): string => {
+    if (ID_SEGMENT.test(segment)) return tCrumb('details');
+    return tCrumb.has(segment as never) ? tCrumb(segment as never) : humanize(segment);
+  };
+  const pageTitle = segmentToLabel(segments.length > 0 ? segments[segments.length - 1] : 'dashboard');
   const parentSegment = segments.length > 1 ? segmentToLabel(segments[0]) : null;
 
   return (
@@ -77,13 +67,15 @@ export function TopNav({ onMenuClick }: TopNavProps) {
           </div>
         </div>
 
-        {/* Right: search + notifications + greeting */}
+        {/* Right: search + language + notifications + greeting */}
         <div className="flex items-center gap-3 ml-auto">
           <NavbarSearch
             search={search}
             onSearchChange={setSearch}
             onMobileOpen={() => setMobileSearchOpen(true)}
           />
+
+          <LanguageSwitcher />
 
           <NotificationDropdown />
 
