@@ -1,0 +1,88 @@
+// ============================================================================
+// PURCHASE ORDER
+// ============================================================================
+// A Purchase Order is created when a pharmacy accepts one or more quotations.
+// One PO is generated per supplier for a given RFQ. It is created atomically
+// alongside the AwardAllocation records in the accept-quotation transaction.
+
+enum PurchaseOrderStatus {
+  PENDING // Created, awaiting delivery
+  PARTIAL // Some items partially delivered
+  DELIVERED // All items delivered
+  CANCELLED
+}
+
+model PurchaseOrder {
+  id       String @id @default(cuid())
+  // Human-facing reference, format PO-YYYY-NNNNN, sequential per organization.
+  poNumber String
+
+  status PurchaseOrderStatus @default(PENDING)
+  notes  String?             @db.Text
+
+  // Tenant isolation — the pharmacy that issued the PO.
+  organizationId String
+  organization   Organization @relation("PurchaseOrderPharmacy", fields: [organizationId], references: [id], onDelete: Cascade)
+
+  // Supplier that received the PO — either a platform-registered org or an external supplier.
+  supplierOrgId      String?
+  supplierOrg        Organization?     @relation("PurchaseOrderSupplier", fields: [supplierOrgId], references: [id], onDelete: Cascade)
+  externalSupplierId String?
+  externalSupplier   ExternalSupplier? @relation(fields: [externalSupplierId], references: [id], onDelete: SetNull)
+
+  // Parent RFQ that generated this PO.
+  rfqId String
+  rfq   Rfq    @relation(fields: [rfqId], references: [id], onDelete: Cascade)
+
+  // Who accepted the quotations that created this PO.
+  createdById String
+  createdBy   User   @relation("PurchaseOrderCreator", fields: [createdById], references: [id])
+
+  // Timestamps
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Soft delete
+  deletedAt DateTime?
+  deletedBy String?
+
+  // Relations
+  items PurchaseOrderItem[]
+
+  @@unique([organizationId, poNumber])
+  @@index([organizationId, status])
+  @@index([rfqId])
+  @@index([supplierOrgId])
+  @@index([externalSupplierId])
+  @@index([deletedAt])
+  @@map("purchase_orders")
+}
+
+model PurchaseOrderItem {
+  id String @id @default(cuid())
+
+  // Parent PO
+  poId String
+  po   PurchaseOrder @relation(fields: [poId], references: [id], onDelete: Cascade)
+
+  // The specific RFQ item this line covers.
+  rfqItemId String
+  rfqItem   RfqItem @relation(fields: [rfqItemId], references: [id], onDelete: Cascade)
+
+  // The quotation item that was accepted (price source).
+  quotationItemId String
+  quotationItem   QuotationItem @relation(fields: [quotationItemId], references: [id], onDelete: Cascade)
+
+  // Quantity accepted and unit price locked at time of acceptance.
+  quantity  Int
+  unitPrice Decimal @db.Decimal(10, 2)
+  currency  String?
+
+  // Metadata
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([poId])
+  @@index([rfqItemId])
+  @@map("purchase_order_items")
+}

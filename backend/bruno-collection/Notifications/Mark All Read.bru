@@ -1,0 +1,22 @@
+meta {
+  name: Mark All Read
+  type: http
+  seq: 3
+}
+
+patch {
+  url: {{baseUrl}}/api/notifications/read-all
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+docs {
+  # Mark All Read
+
+  Requires `notification.update`. Marks every unread notification for the
+  current user as read. Returns `{ updated: <count> }`.
+}

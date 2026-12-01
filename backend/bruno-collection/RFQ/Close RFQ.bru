@@ -1,0 +1,22 @@
+meta {
+  name: Close RFQ
+  type: http
+  seq: 9
+}
+
+post {
+  url: {{baseUrl}}/api/rfqs/{{rfqId}}/close
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+docs {
+  # Close RFQ
+
+  PHARMACY only, requires `rfq.update`. Allowed from SENT or IN_REVIEW → CLOSED.
+  Invalid transitions return 400.
+}

@@ -1,0 +1,35 @@
+meta {
+  name: Update Settings
+  type: http
+  seq: 12
+}
+
+post {
+  url: {{baseUrl}}/api/admin/settings
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+body:json {
+  {
+    "platformName": "PharmaProc",
+    "supportEmail": "support@pharmaproc.com",
+    "requireMfa": false,
+    "allowSelfRegistration": true,
+    "requireEmailVerification": true,
+    "enableAuditLogging": true
+  }
+}
+
+docs {
+  # Update Platform Settings
+
+  Platform admins only, requires `settings.update`. All fields optional — send only what changes.
+
+  Editable: `platformName`, `supportEmail`, `platformUrl`, `requireMfa`,
+  `allowSelfRegistration`, `requireEmailVerification`, `enableAuditLogging`.
+}

@@ -1,0 +1,49 @@
+// ============================================================================
+// AUDIT LOG
+// ============================================================================
+// Complete audit trail for compliance
+// Append-only with 2-year retention policy
+
+enum AuditAction {
+  CREATE
+  UPDATE
+  DELETE
+  LOGIN
+  LOGOUT
+  APPROVE
+  SUSPEND
+  FINALIZE
+  CANCEL
+  // Organization verification actions
+  BLOCK
+  REJECT
+  REQUEST_CHANGES
+}
+
+model AuditLog {
+  id        String      @id @default(cuid())
+  action    AuditAction
+  entity    String // e.g., "Organization", "User", "ProcurementRequest"
+  entityId  String
+  changes   Json? // Before/after snapshot
+  ipAddress String?
+  userAgent String?     @db.Text
+
+  // Tenant isolation — nullable to support platform-scoped events
+  // (e.g. billing configuration) that do not belong to an organization.
+  organizationId String?
+  organization   Organization? @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  // User tracking
+  userId String
+  user   User   @relation(fields: [userId], references: [id])
+
+  // Metadata
+  createdAt DateTime @default(now())
+
+  @@index([organizationId, createdAt])
+  @@index([userId, createdAt])
+  @@index([entity, entityId])
+  @@index([action])
+  @@map("audit_logs")
+}

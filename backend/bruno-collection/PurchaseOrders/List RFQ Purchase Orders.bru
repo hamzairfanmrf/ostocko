@@ -1,0 +1,21 @@
+meta {
+  name: List RFQ Purchase Orders
+  type: http
+  seq: 3
+}
+
+get {
+  url: {{baseUrl}}/api/rfqs/{{rfqId}}/purchase-orders
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+docs {
+  # List RFQ Purchase Orders
+
+  List all purchase orders for a specific RFQ. Requires `orders.read`.
+}

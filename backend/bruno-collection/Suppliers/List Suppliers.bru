@@ -1,0 +1,35 @@
+meta {
+  name: List Suppliers
+  type: http
+  seq: 1
+}
+
+get {
+  url: {{baseUrl}}/api/suppliers?page=1&limit=20&sortBy=name&order=asc
+  body: none
+  auth: bearer
+}
+
+params:query {
+  page: 1
+  limit: 20
+  sortBy: name
+  order: asc
+  ~search: Med
+  ~type: EXTERNAL
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+docs {
+  # List Suppliers
+
+  Returns all suppliers accessible to the pharmacy — both platform-registered
+  (Organization type SUPPLIER) and external (manually added).
+
+  - `type` — filter: PLATFORM | EXTERNAL (omit for both)
+  - `search` — matches name / email / city
+  - `page`, `limit` (max 100), `sortBy` (name | email | city | country | createdAt | updatedAt), `order`
+}

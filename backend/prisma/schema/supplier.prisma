@@ -1,0 +1,40 @@
+// ============================================================================
+// SUPPLIER INTELLIGENCE
+// ============================================================================
+// Supplier performance metrics and ranking
+// Updated after each procurement finalization
+
+model SupplierStats {
+  id String @id @default(cuid())
+
+  // Tenant isolation (supplier org only)
+  organizationId String       @unique
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  // Performance metrics
+  totalRequestsReceived    Int      @default(0)
+  totalQuotationsSubmitted Int      @default(0)
+  responseRate             Decimal  @default(0) @db.Decimal(5, 2)
+  avgResponseTimeHours     Decimal? @db.Decimal(10, 2)
+
+  // Pricing competitiveness
+  avgPriceDeltaPercent Decimal? @db.Decimal(5, 2) // vs. market average
+  timesLowestPrice     Int      @default(0)
+
+  // Fulfillment quality
+  fulfillmentSuccessRate  Decimal @default(0) @db.Decimal(5, 2)
+  partialFulfillmentCount Int     @default(0)
+
+  // Ranking
+  overallScore Decimal @default(0) @db.Decimal(5, 2)
+  rank         Int?
+
+  // Metadata
+  lastUpdatedAt DateTime @default(now())
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@index([overallScore])
+  @@index([rank])
+  @@map("supplier_stats")
+}

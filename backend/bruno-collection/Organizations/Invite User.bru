@@ -1,0 +1,38 @@
+meta {
+  name: Invite User
+  type: http
+  seq: 4
+}
+
+post {
+  url: {{baseUrl}}/api/organizations/invite
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+body:json {
+  {
+    "email": "teammate@healthcare-pharmacy.com",
+    "roleId": "{{roleId}}"
+  }
+}
+
+script:post-response {
+  if ((res.status === 200 || res.status === 201) && res.body.data?.id) {
+    bru.setVar("inviteId", res.body.data.id);
+  }
+}
+
+docs {
+  # Invite User
+
+  Requires `users.create`. Sends an email invitation to join the caller's org with the given role.
+
+  - `roleId` — an organization-scoped role id (see **List Roles**)
+
+  Saves the invitation id into the `inviteId` variable for cancel / resend.
+}

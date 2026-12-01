@@ -1,0 +1,23 @@
+meta {
+  name: Get RFQ Invitations
+  type: http
+  seq: 7
+}
+
+get {
+  url: {{baseUrl}}/api/rfqs/{{rfqId}}/invitations
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+docs {
+  # Get RFQ Supplier Invitations
+
+  PHARMACY only, requires `rfq.read`. Returns every supplier invitation for the
+  RFQ with its status and per-status timestamps (invitedAt, viewedAt, startedAt,
+  submittedAt, declinedAt, expiredAt) plus the supplier org summary.
+}

@@ -1,0 +1,36 @@
+meta {
+  name: Update Prompt
+  type: http
+  seq: 16
+}
+
+put {
+  url: {{baseUrl}}/api/admin/prompts/{{promptSlug}}
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+body:json {
+  {
+    "name": "Updated Prompt Name",
+    "description": "Updated description",
+    "system_prompt": "Updated system prompt for {{region}}.",
+    "user_prompt": "Updated user prompt: {{question}}",
+    "output_type": "json",
+    "output_schema": "{\"type\":\"object\",\"properties\":{\"answer\":{\"type\":\"string\"}}}",
+    "temperature": 0.5
+  }
+}
+
+docs {
+  # Update Prompt Template (Platform)
+
+  Platform admins only, requires `prompts.update`.
+  Fully replaces a prompt template by slug.
+  All fields are optional — omitted fields keep their existing values.
+  Proxied from the AI Gateway's PUT /v1/prompts/{slug}.
+}

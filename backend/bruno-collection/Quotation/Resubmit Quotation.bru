@@ -1,0 +1,30 @@
+meta {
+  name: Resubmit Quotation
+  type: http
+  seq: 4
+}
+
+post {
+  url: {{baseUrl}}/api/quotations/{{quotationId}}/resubmit
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+body:json {
+  {
+    "items": [
+      { "rfqItemId": "{{rfqItemId1}}", "unitPrice": 9.00 }
+    ]
+  }
+}
+
+docs {
+  # Resubmit Quotation
+
+  SUPPLIER only, requires `quotation.create`. Revises the supplier's latest
+  submitted quotation, creating a **new version** of it for the RFQ.
+}

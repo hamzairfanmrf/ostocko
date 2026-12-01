@@ -1,0 +1,23 @@
+meta {
+  name: Get User
+  type: http
+  seq: 2
+}
+
+get {
+  url: {{baseUrl}}/api/users/{{userId}}
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+docs {
+  # Get User
+
+  Requires `users.read`. Returns one user from the caller's own organization.
+
+  Uses the `userId` variable (set by **Create User**, or copy one from **List Users**).
+}

@@ -1,0 +1,561 @@
+// ============================================================================
+// BILLING FOUNDATION
+// ============================================================================
+// Phase 1A - provider, plan, price, feature, plan-feature and trial models.
+//
+// Architecture contract:
+//   Provider  ->  Plan  ->  Price / Feature
+//                       Price -> Provider Product/Price mapping (Phase 2 syncs)
+// The future subscription system consumes these models. Never collapse them
+// into a single subscription/plan table.
+
+enum BillingProviderStatus {
+  ACTIVE
+  INACTIVE
+}
+
+enum PlanStatus {
+  ACTIVE
+  INACTIVE
+  ARCHIVED
+}
+
+enum PlanPriceStatus {
+  ACTIVE
+  INACTIVE
+  ARCHIVED
+}
+
+enum BillingInterval {
+  day
+  month
+  year
+}
+
+enum FeatureStatus {
+  ACTIVE
+  INACTIVE
+}
+
+enum TrialDurationUnit {
+  day
+  month
+  year
+}
+
+enum PlanTrialStatus {
+  ACTIVE
+  INACTIVE
+}
+
+enum PlanLabel {
+  BASIC
+  PRO
+  ENTERPRISE
+}
+
+// Phase 2 — provider sync state for plan-level product mappings.
+enum ProviderSyncStatus {
+  NOT_SYNCED
+  SYNCING
+  SYNCED
+  FAILED
+}
+
+// Phase 2 — persisted webhook event lifecycle (idempotency + audit trail).
+enum BillingProviderEventStatus {
+  RECEIVED
+  PROCESSING
+  PROCESSED
+  FAILED
+  IGNORED
+}
+
+// Phase 3.1 — organization subscription lifecycle. Mirrors Paddle's status
+// set so the provider webhook state maps 1:1 onto the local model. Paddle
+// webhook state is authoritative; local status is only ever written by the
+// subscription event processor.
+enum SubscriptionStatus {
+  TRIALING
+  ACTIVE
+  PAST_DUE
+  PAUSED
+  CANCELED
+}
+
+// How a subscription row came to exist. PROVIDER subscriptions are created by
+// the provider webhook processor after a checkout; MANUAL subscriptions are
+// granted by a platform admin directly (no provider, no checkout) — used when
+// the platform operator provisions the client's own org or a partner without
+// charging through the billing provider.
+enum SubscriptionSource {
+  PROVIDER
+  MANUAL
+}
+
+// Phase 3.2 — provider lifecycle actions recorded against a subscription.
+// Plan/price changes (UPGRADE/DOWNGRADE) apply immediately with proration;
+// CANCEL/PAUSE/RESUME may be scheduled to a future effective date. The
+// webhook processor flips PENDING → APPLIED once the provider confirms.
+enum SubscriptionScheduledChangeType {
+  UPGRADE
+  DOWNGRADE
+  CANCEL
+  PAUSE
+  RESUME
+}
+
+enum SubscriptionScheduledChangeStatus {
+  PENDING
+  APPLIED
+  CANCELED
+  FAILED
+}
+
+// Phase 3.2 — immutable lifecycle events written to the subscription audit
+// trail. Never updated; new rows are appended per provider-confirmed change.
+enum SubscriptionHistoryEventType {
+  SUBSCRIBED
+  TRIAL_STARTED
+  TRIAL_ENDED
+  PLAN_CHANGED
+  RENEWED
+  CANCELED
+  PAUSED
+  RESUMED
+  PAST_DUE
+  RECOVERED
+  EXPIRED
+}
+
+model BillingProvider {
+  id            String                @id @default(cuid())
+  name          String
+  description   String?               @db.Text
+  providerKey   String
+  // Environment (mode) discriminates provider instances of the same key, e.g.
+  // a Paddle sandbox row and a Paddle production row. Seeded by the backend;
+  // never created via the admin API.
+  environment   String                @default("sandbox")
+  status        BillingProviderStatus @default(ACTIVE)
+  isDefault     Boolean               @default(false)
+  configuration Json?
+  createdAt     DateTime              @default(now())
+  updatedAt     DateTime              @updatedAt
+
+  prices       PlanPrice[]            @relation("PlanPriceBillingProvider")
+  planMappings PlanProvider[]         @relation("PlanProviderBillingProvider")
+  events       BillingProviderEvent[] @relation("BillingProviderEventProvider")
+  priceHistory PlanPriceHistory[]     @relation("PlanPriceHistoryBillingProvider")
+
+  // Phase 3.1 — organization-level customer and subscription mappings.
+  customers     BillingCustomer[]          @relation("BillingProviderCustomer")
+  subscriptions OrganizationSubscription[] @relation("BillingProviderSubscription")
+  checkoutIntents OrganizationSubscriptionIntent[]
+
+  // One row per (providerKey, environment) — allows sandbox + live for the
+  // same provider key. providerKey alone is no longer unique.
+  @@unique([providerKey, environment])
+  @@index([environment])
+  @@index([status])
+  @@index([isDefault])
+  @@map("billing_providers")
+}
+
+model Plan {
+  id                String             @id @default(cuid())
+  name              String
+  description       String?            @db.Text
+  organizationType  OrganizationType
+  status            PlanStatus         @default(ACTIVE)
+  displayOrder      Int                @default(0)
+  label             PlanLabel?
+  // Trial behaviour is declared on the plan (Paddle-style "allow trial"
+  // switch). The service keeps a default PlanTrial (priority 0) in sync.
+  allowTrial        Boolean            @default(false)
+  trialDuration     Int?
+  trialDurationUnit TrialDurationUnit?
+  createdAt         DateTime           @default(now())
+  updatedAt         DateTime           @updatedAt
+
+  prices                    PlanPrice[]
+  features                  PlanFeature[]
+  trials                    PlanTrial[]
+  providerMappings          PlanProvider[]
+  organizationSubscriptions OrganizationSubscription[]
+  scheduledChangeTargets    SubscriptionScheduledChange[] @relation("ScheduledChangeTargetPlan")
+  checkoutIntents           OrganizationSubscriptionIntent[]
+
+  @@index([organizationType, status])
+  @@index([status, displayOrder])
+  @@index([label])
+  @@map("plans")
+}
+
+// Plan-level provider mapping (Phase 2). One row per (plan, provider) holding
+// the provider-side product id and the last sync state. Plan prices stay
+// provider-agnostic; this mapping is what a provider sync actually drives.
+model PlanProvider {
+  id                String             @id @default(cuid())
+  planId            String
+  plan              Plan               @relation(fields: [planId], references: [id], onDelete: Cascade)
+  providerId        String
+  provider          BillingProvider    @relation("PlanProviderBillingProvider", fields: [providerId], references: [id], onDelete: Restrict)
+  providerProductId String? // null until the first successful sync
+  syncStatus        ProviderSyncStatus @default(NOT_SYNCED)
+  lastSyncedAt      DateTime?
+  lastSyncError     String?            @db.Text
+  createdAt         DateTime           @default(now())
+  updatedAt         DateTime           @updatedAt
+
+  @@unique([planId, providerId])
+  @@unique([providerId, providerProductId])
+  @@index([providerId, syncStatus])
+  @@map("plan_providers")
+}
+
+model PlanPrice {
+  id                   String             @id @default(cuid())
+  planId               String
+  plan                 Plan               @relation(fields: [planId], references: [id], onDelete: Restrict)
+  providerId           String
+  provider             BillingProvider    @relation("PlanPriceBillingProvider", fields: [providerId], references: [id], onDelete: Restrict)
+  // Provider-side price mapping - synced by the provider sync service.
+  providerPriceId      String?
+  currency             String // ISO 4217 uppercase, e.g. "USD"
+  amount               Int // Minor units (e.g. cents) - never floating point
+  billingInterval      BillingInterval
+  billingIntervalCount Int                @default(1)
+  status               PlanPriceStatus    @default(ACTIVE)
+  // Phase 2 sync state. The provider product lives on the PlanProvider
+  // mapping; each PlanPrice maps to one Paddle price under that product.
+  syncStatus           ProviderSyncStatus @default(NOT_SYNCED)
+  lastSyncedAt         DateTime?
+  lastSyncError        String?            @db.Text
+  createdAt            DateTime           @default(now())
+  updatedAt            DateTime           @updatedAt
+
+  priceHistory              PlanPriceHistory[]
+  organizationSubscriptions OrganizationSubscription[]
+  scheduledChangeTargets    SubscriptionScheduledChange[] @relation("ScheduledChangeTargetPrice")
+
+  // No duplicate rows for the same plan+provider+currency+interval.
+  @@unique([planId, providerId, currency, billingInterval, billingIntervalCount])
+  // Provider-side price ids must not be reused across rows.
+  @@unique([providerId, providerPriceId])
+  @@index([planId, status])
+  @@index([providerId, status])
+  @@map("plan_prices")
+}
+
+// Immutable record of a provider price a PlanPrice previously pointed at.
+// Kept so price changes (which replace the Paddle price) never lose history.
+model PlanPriceHistory {
+  id                   String          @id @default(cuid())
+  planPriceId          String
+  planPrice            PlanPrice       @relation(fields: [planPriceId], references: [id], onDelete: Cascade)
+  providerId           String
+  provider             BillingProvider @relation("PlanPriceHistoryBillingProvider", fields: [providerId], references: [id], onDelete: Restrict)
+  providerPriceId      String?
+  currency             String
+  amount               Int
+  billingInterval      BillingInterval
+  billingIntervalCount Int             @default(1)
+  reason               String?         @db.Text
+  createdAt            DateTime        @default(now())
+
+  @@index([planPriceId])
+  @@map("plan_price_history")
+}
+
+// Persisted provider webhook event (Phase 2). The (providerId, providerEventId)
+// unique pair makes webhook delivery idempotent: re-deliveries upsert instead
+// of double-processing.
+model BillingProviderEvent {
+  id              String                     @id @default(cuid())
+  providerId      String
+  provider        BillingProvider            @relation("BillingProviderEventProvider", fields: [providerId], references: [id], onDelete: Cascade)
+  providerEventId String
+  eventType       String
+  payload         Json
+  status          BillingProviderEventStatus @default(RECEIVED)
+  error           String?                    @db.Text
+  receivedAt      DateTime                   @default(now())
+  processedAt     DateTime?
+
+  @@unique([providerId, providerEventId])
+  @@index([status])
+  @@index([providerId, status])
+  @@map("billing_provider_events")
+}
+
+model Feature {
+  id               String             @id @default(cuid())
+  key              String             @unique
+  name             String
+  description      String?            @db.Text
+  status           FeatureStatus      @default(ACTIVE)
+  // How the entitlement engine is expected to configure this feature.
+  supportsLimit    Boolean            @default(false)
+  // Which org types may use this feature. Backend-owned; set by seed/migration.
+  applicableOrgTypes OrganizationType[]
+  createdAt        DateTime           @default(now())
+  updatedAt        DateTime           @updatedAt
+
+  planFeatures  PlanFeature[]
+  usageResets   SubscriptionUsageReset[]
+
+  @@index([status])
+  @@map("features")
+}
+
+model PlanFeature {
+  id        String           @id @default(cuid())
+  planId    String
+  plan      Plan             @relation(fields: [planId], references: [id], onDelete: Cascade)
+  featureId String
+  feature   Feature          @relation(fields: [featureId], references: [id], onDelete: Restrict)
+  limit     Int?
+  createdAt DateTime         @default(now())
+  updatedAt DateTime         @updatedAt
+
+  @@unique([planId, featureId])
+  @@index([featureId])
+  @@map("plan_features")
+}
+
+model PlanTrial {
+  id           String            @id @default(cuid())
+  planId       String
+  plan         Plan              @relation(fields: [planId], references: [id], onDelete: Cascade)
+  name         String
+  duration     Int
+  durationUnit TrialDurationUnit
+  status       PlanTrialStatus   @default(ACTIVE)
+  priority     Int               @default(0)
+  createdAt    DateTime          @default(now())
+  updatedAt    DateTime          @updatedAt
+
+  @@index([planId, status])
+  @@map("plan_trials")
+}
+
+// ============================================================================
+// PHASE 3.1 — ORGANIZATION BILLING
+// ============================================================================
+// Maps an organization onto a billing provider customer and tracks its
+// subscription. One customer row per (organization, provider). The provider
+// is the source of truth for subscription lifecycle (checkout → subscription
+// → webhooks); the local rows are a synchronized projection used by the
+// application for plan/price/status reads.
+
+// Organization ↔ provider customer mapping. `providerCustomerId` is the
+// provider-side customer (e.g. `ctm_...`). custom data on the provider keeps
+// the app-side organization id so a lost local row can be reconciled instead
+// of creating a duplicate customer.
+model BillingCustomer {
+  id                 String          @id @default(cuid())
+  organizationId     String
+  organization       Organization    @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  providerId         String
+  provider           BillingProvider @relation("BillingProviderCustomer", fields: [providerId], references: [id], onDelete: Restrict)
+  providerCustomerId String
+  email              String
+  createdAt          DateTime        @default(now())
+  updatedAt          DateTime        @updatedAt
+
+  subscriptions OrganizationSubscription[]
+
+  // One provider customer per organization (per provider environment).
+  @@unique([organizationId, providerId])
+  @@unique([providerId, providerCustomerId])
+  @@index([organizationId])
+  @@index([providerId])
+  @@map("billing_customers")
+}
+
+// The organization's subscription as synchronized from provider webhooks.
+// A single provider subscription maps to exactly one local row; an
+// organization may accumulate historical rows but only one is ever ACTIVE
+// (or TRIALING) at a time (see the checkout guard and the webhook processor).
+//
+// Phase 3.4 — `billingSource` discriminates provider-synced rows (the original
+// webhook-driven lifecycle) from MANUAL rows granted by a platform admin. A
+// MANUAL subscription carries no provider mapping (providerId / billingCustomerId
+// / providerSubscriptionId are null) — its lifecycle is driven by admin actions
+// instead of provider webhooks.
+model OrganizationSubscription {
+  id                     String             @id @default(cuid())
+  organizationId         String
+  organization           Organization       @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  billingCustomerId      String?
+  billingCustomer        BillingCustomer?   @relation(fields: [billingCustomerId], references: [id], onDelete: Restrict)
+  providerId             String?
+  provider               BillingProvider?   @relation("BillingProviderSubscription", fields: [providerId], references: [id], onDelete: Restrict)
+  // Provider-side subscription id (e.g. `sub_...`). Unique per provider.
+  providerSubscriptionId String?
+
+  // How this subscription row was created (provider checkout vs admin grant).
+  billingSource SubscriptionSource @default(PROVIDER)
+  // Platform admin user id that granted a MANUAL subscription (null otherwise).
+  grantedById  String?
+
+  // Current plan + price references (local catalog snapshots).
+  planId      String
+  plan        Plan      @relation(fields: [planId], references: [id], onDelete: Restrict)
+  planPriceId String
+  planPrice   PlanPrice @relation(fields: [planPriceId], references: [id], onDelete: Restrict)
+
+  status SubscriptionStatus @default(TRIALING)
+
+  // Price snapshot at subscription time (minor units; never floating point).
+  currency             String
+  amount               Int
+  billingInterval      BillingInterval
+  billingIntervalCount Int             @default(1)
+
+  // Billing period + lifecycle timestamps (mirror provider webhook values).
+  currentPeriodStart DateTime?
+  currentPeriodEnd   DateTime?
+  startedAt          DateTime?
+  firstBilledAt      DateTime?
+  nextBilledAt       DateTime?
+  canceledAt         DateTime?
+
+  // Trial state — set from provider webhooks, never computed locally.
+  trialStart DateTime?
+  trialEnd   DateTime?
+
+  // Raw provider status string (e.g. "active", "trialing") — Paddle webhook
+  // state is authoritative and is kept for reconciliation/audit.
+  providerStatus String?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  scheduledChanges SubscriptionScheduledChange[]
+  history          SubscriptionHistory[]
+  usageResets      SubscriptionUsageReset[]
+
+  // Provider-backed rows keep a unique (providerId, providerSubscriptionId);
+  // MANUAL rows have both null. The one-active-subscription guard is enforced
+  // by the partial unique index on (organizationId) WHERE status is active.
+  @@unique([providerId, providerSubscriptionId])
+  @@index([organizationId, status])
+  @@index([organizationId])
+  @@index([planId])
+  @@index([planPriceId])
+  @@map("organization_subscriptions")
+}
+
+// Phase 3.4 — resettable usage baselines for COUNT-limit features. Usage is
+// computed live from resource counts (RFQs, POs, suppliers, …); a MANUAL reset
+// by an admin records the current count as a baseline so the effective usage
+// restarts from zero for the subscription's remaining period. The most recent
+// baseline per (subscription, feature) is the active one.
+model SubscriptionUsageReset {
+  id             String   @id @default(cuid())
+  subscriptionId String
+  subscription   OrganizationSubscription @relation(fields: [subscriptionId], references: [id], onDelete: Cascade)
+  featureId      String
+  feature        Feature  @relation(fields: [featureId], references: [id], onDelete: Restrict)
+  // Live resource count at the moment of the reset — effective usage becomes
+  // max(0, currentLiveCount - baselineCount).
+  baselineCount Int
+  reason        String?  @db.Text
+  // Platform admin user id that performed the reset (null for automated resets).
+  resetById     String?
+  resetAt       DateTime @default(now())
+  createdAt     DateTime @default(now())
+
+  @@index([subscriptionId, featureId])
+  @@map("subscription_usage_resets")
+}
+
+// Phase 3.3 — one-time claim that a checkout is in flight for an organization.
+// Created atomically when a checkout is requested; a partial unique index on
+// (organizationId) WHERE status = 'PENDING' makes concurrent checkout requests
+// from the same org fail, so two admins can never start two subscriptions at
+// once. The webhook processor completes it once the provider confirms, and it
+// expires so an abandoned checkout never blocks new ones forever.
+model OrganizationSubscriptionIntent {
+  id             String               @id @default(cuid())
+  organizationId String
+  organization   Organization         @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  providerId     String
+  provider       BillingProvider      @relation(fields: [providerId], references: [id], onDelete: Restrict)
+  planId         String
+  plan           Plan                 @relation(fields: [planId], references: [id], onDelete: Restrict)
+  planPriceId    String
+  checkoutId     String?
+  status         CheckoutIntentStatus @default(PENDING)
+  expiresAt      DateTime
+  createdAt      DateTime             @default(now())
+  updatedAt      DateTime             @updatedAt
+
+  @@index([organizationId, status])
+  @@index([status])
+  @@map("organization_checkout_intents")
+}
+
+enum CheckoutIntentStatus {
+  PENDING
+  COMPLETED
+  EXPIRED
+}
+
+// Phase 3.2 — a provider lifecycle action against a subscription. Plan/price
+// changes (UPGRADE/DOWNGRADE) carry targetPlanId/targetPlanPriceId and take
+// effect immediately on Paddle (with proration); CANCEL/PAUSE/RESUME may be
+// scheduled with an effectiveAt. Status flips to APPLIED from the provider
+// webhook confirmation, CANCELED if the action is revoked before it applies.
+model SubscriptionScheduledChange {
+  id                String                            @id @default(cuid())
+  subscriptionId    String
+  subscription      OrganizationSubscription          @relation(fields: [subscriptionId], references: [id], onDelete: Cascade)
+  changeType        SubscriptionScheduledChangeType
+  status            SubscriptionScheduledChangeStatus @default(PENDING)
+
+  // Target plan/price for UPGRADE/DOWNGRADE; null for lifecycle-only changes.
+  targetPlanId      String?
+  targetPlan        Plan?                             @relation("ScheduledChangeTargetPlan", fields: [targetPlanId], references: [id], onDelete: SetNull)
+  targetPlanPriceId String?
+  targetPlanPrice   PlanPrice?                        @relation("ScheduledChangeTargetPrice", fields: [targetPlanPriceId], references: [id], onDelete: SetNull)
+
+  // Provider-side scheduled change reference returned by Paddle (e.g. `scb_`).
+  providerChangeId String?
+  // When the change is due (provider `effective_at` for scheduled actions).
+  effectiveAt      DateTime?
+  // Raw provider status string when the change was applied/canceled.
+  providerStatus   String?
+  reason           String?                           @db.Text
+  createdAt        DateTime                          @default(now())
+  updatedAt        DateTime                          @updatedAt
+
+  @@index([subscriptionId, status])
+  @@map("subscription_scheduled_changes")
+}
+
+// Phase 3.2 — immutable audit trail of subscription lifecycle transitions.
+// Written by the webhook processor and the org-facing lifecycle service; a row
+// is never updated. `metadata` snapshots the raw provider payload for the event.
+model SubscriptionHistory {
+  id              String                        @id @default(cuid())
+  subscriptionId  String
+  subscription    OrganizationSubscription      @relation(fields: [subscriptionId], references: [id], onDelete: Cascade)
+  eventType       SubscriptionHistoryEventType
+  fromStatus      SubscriptionStatus?
+  toStatus        SubscriptionStatus
+  fromPlanId      String?
+  toPlanId        String?
+  fromPlanPriceId String?
+  toPlanPriceId   String?
+  providerEventId String?
+  amount          Int?
+  currency        String?
+  metadata        Json?
+  occurredAt      DateTime                      @default(now())
+  createdAt       DateTime                      @default(now())
+
+  @@index([subscriptionId, occurredAt])
+  @@map("subscription_history")
+}

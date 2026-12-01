@@ -1,0 +1,118 @@
+// ============================================================================
+// ORGANIZATION VERIFICATION
+// ============================================================================
+// Organization-level compliance / access mechanism. Verification belongs to the
+// organization (never duplicated on users). Enforcement is driven by the
+// platform's OrganizationVerificationAccessService + MarketplaceVerificationGuard.
+
+enum OrganizationVerificationStatus {
+  PENDING_VERIFICATION
+  UNDER_REVIEW
+  ACTION_REQUIRED
+  VERIFIED
+  SUSPENDED
+}
+
+enum OrganizationVerificationActivationPolicy {
+  IMMEDIATE
+  GRACE_PERIOD
+}
+
+enum VerificationDocumentType {
+  REGISTRE_DE_COMMERCE
+  NIF
+  NIS
+}
+
+enum VerificationDocumentRequirement {
+  REQUIRED
+  OPTIONAL
+}
+
+enum VerificationDocumentReviewStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+model OrganizationVerification {
+  id             String                         @id @default(cuid())
+  organizationId String                         @unique
+  organization   Organization                   @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  status OrganizationVerificationStatus @default(PENDING_VERIFICATION)
+
+  // Grace-period deadline for existing orgs when the activation policy is
+  // GRACE_PERIOD. Null means the org is restricted immediately.
+  verificationDeadline DateTime?
+  submittedAt          DateTime?
+  verifiedAt           DateTime?
+  suspendedAt          DateTime?
+
+  // Reasons surfaced to the frontend and to the org's members.
+  actionRequiredReason String? @db.Text
+  suspendedReason      String? @db.Text
+
+  // Platform admin user id who last changed the verification state.
+  reviewedBy String?
+
+  documents OrganizationVerificationDocument[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([status])
+  @@index([verificationDeadline])
+  @@map("organization_verifications")
+}
+
+model OrganizationVerificationDocument {
+  id              String                          @id @default(cuid())
+  organizationId  String
+  organization    Organization                    @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  verificationId  String
+  verification    OrganizationVerification        @relation(fields: [verificationId], references: [id], onDelete: Cascade)
+
+  documentType VerificationDocumentType
+
+  // Document identifier/reference number. The number is the primary proof of
+  // identity for the document (required at submission); the file is optional
+  // so a document that was lost can still be verified via its number.
+  documentNumber String?
+
+  // File reference into the shared storage layer (storage provider key).
+  fileName String?
+  fileKey  String?
+  fileSize Int?
+  mimeType String?
+
+  reviewStatus    VerificationDocumentReviewStatus @default(PENDING)
+  rejectionReason String?                          @db.Text
+
+  uploadedAt DateTime?
+  reviewedAt DateTime?
+  reviewedBy String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([organizationId, documentType])
+  @@index([verificationId])
+  @@index([reviewStatus])
+  @@map("organization_verification_documents")
+}
+
+// Global (admin-configured) document requirements. Rows are upserted per
+// document type; turning a requirement OFF keeps the row (enabled=false) so
+// existing uploaded documents are never deleted.
+model OrganizationVerificationDocumentRequirement {
+  id           String                         @id @default(cuid())
+  documentType VerificationDocumentType       @unique
+  requirement  VerificationDocumentRequirement @default(REQUIRED)
+  enabled      Boolean                        @default(true)
+  updatedBy    String?
+  createdAt    DateTime                       @default(now())
+  updatedAt    DateTime                       @updatedAt
+
+  @@map("organization_verification_document_requirements")
+}

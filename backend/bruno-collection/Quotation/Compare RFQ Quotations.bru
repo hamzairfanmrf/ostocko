@@ -1,0 +1,21 @@
+meta {
+  name: Compare RFQ Quotations
+  type: http
+  seq: 5
+}
+
+get {
+  url: {{baseUrl}}/api/rfqs/{{rfqId}}/quotations
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+docs {
+  # Compare RFQ Quotations
+
+  PHARMACY only (RFQ owner), requires `rfq.read`. Returns all supplier
+  quotations submitted for the RFQ so they can be compared side by side.
+}

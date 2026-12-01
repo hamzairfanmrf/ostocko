@@ -1,0 +1,23 @@
+meta {
+  name: Get User
+  type: http
+  seq: 6
+}
+
+get {
+  url: {{baseUrl}}/api/admin/users/{{userId}}
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+docs {
+  # Get User (Platform)
+
+  Platform admins only, requires `users.read`. Returns one user's full profile.
+
+  Uses the `userId` collection variable — set by **Create User** or by hand.
+}

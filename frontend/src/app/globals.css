@@ -1,0 +1,555 @@
+@import "tailwindcss";
+
+@theme {
+  /* === COLORS — Light Mode === */
+  /* Premium SaaS: page bg has a cool tint, cards are pure white — cards float */
+
+  /* Surfaces */
+  --color-background: oklch(0.9774 0.0042 236.5);
+  /* Near-white, faint cool violet hint */
+  --color-foreground: oklch(0.16 0.008 270);
+  /* Deep cool-slate — max readability */
+  --color-card: oklch(1 0 0);
+  /* Pure white — cards lift above bg */
+  --color-card-foreground: oklch(0.16 0.008 270);
+  --color-popover: oklch(1 0 0);
+  --color-popover-foreground: oklch(0.16 0.008 270);
+
+  /* Sidebar — nav chrome. Deep navy-violet, distinct brand layer against the
+     white cards / tinted canvas. Foreground/hover/active retuned for the
+     darker surface (previously assumed a white sidebar). */
+  --color-sidebar: oklch(0.22 0.05 275);
+  --color-sidebar-foreground: oklch(0.86 0.01 275);
+  --color-sidebar-border: oklch(0.3 0.06 275);
+  --color-sidebar-active-bg: oklch(0.32 0.1 275);
+  --color-sidebar-active-text: oklch(0.9 0.03 275);
+  --color-sidebar-hover-bg: oklch(0.27 0.06 275);
+  --color-sidebar-muted: oklch(0.62 0.02 275);
+
+  /* Primary — bluish violet (indigo)
+     Usable primary sits at oklch(0.40) — clearly blue-violet, white text passes 4.5:1. */
+  --color-primary: oklch(0.4 0.17 275);
+  --color-primary-foreground: oklch(0.98 0.004 275);
+  --color-primary-hover: oklch(0.32 0.15 275);
+  --color-primary-subtle: oklch(0.94 0.045 275);
+
+  /* Secondary */
+  --color-secondary: oklch(0.95 0.003 270);
+  --color-secondary-foreground: oklch(0.28 0.006 270);
+  --color-secondary-accent: oklch(0.52 0.12 250);
+  /* cooler blue — pairs with violet primary */
+  --color-secondary-accent-subtle: oklch(0.94 0.028 250);
+
+  /* Muted */
+  --color-muted: oklch(0.945 0.004 270);
+  --color-muted-foreground: oklch(0.52 0.008 270);
+
+  /* Accent */
+  --color-accent: oklch(0.945 0.005 270);
+  --color-accent-foreground: oklch(0.28 0.006 270);
+
+  /* Structural */
+  --color-border: oklch(0.915 0.005 270);
+  --color-border-strong: oklch(0.78 0.008 270);
+  --color-input: oklch(0.915 0.005 270);
+  --color-ring: oklch(0.4 0.17 275);
+
+  /* Status */
+  --color-destructive: oklch(0.55 0.2 25);
+  --color-destructive-foreground: oklch(0.98 0.005 25);
+  --color-destructive-subtle: oklch(0.95 0.022 25);
+  --color-success: var(--color-primary);
+  /* intentional: success reuses primary hue */
+  --color-success-foreground: var(--color-primary-foreground);
+  --color-success-subtle: var(--color-primary-subtle);
+  --color-warning: oklch(0.72 0.16 75);
+  --color-warning-foreground: oklch(0.2 0.016 75);
+  --color-warning-subtle: oklch(0.95 0.032 75);
+  --color-info: oklch(0.52 0.12 250);
+  --color-info-foreground: oklch(0.98 0.005 250);
+  --color-info-subtle: oklch(0.94 0.028 250);
+
+  /* Data visualization — bluish-violet forward */
+  --color-chart-1: oklch(0.4 0.17 275);
+  /* deep indigo */
+  --color-chart-2: oklch(0.58 0.15 275);
+  /* mid violet-blue */
+  --color-chart-3: oklch(0.52 0.12 250);
+  /* blue */
+  --color-chart-4: oklch(0.72 0.16 75);
+  /* amber */
+  --color-chart-5: oklch(0.55 0.2 25);
+  /* red */
+
+  /* === TYPOGRAPHY === */
+  /* --font-heading (Sora) and --font-body (Plus Jakarta Sans) injected by next/font */
+  --font-sans: var(--font-body), "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: ui-monospace, "Cascadia Code", monospace;
+
+  /* Semantic aliases — Sora for display/titles, Plus Jakarta Sans for all UI text.
+     Collapsed from 4 duplicate tokens (heading-lg/md, body-md/sm all shared the
+     same value) down to the 2 that actually differ: display vs. body. */
+  --font-display: var(--font-heading), "Sora", ui-sans-serif, system-ui, sans-serif;
+
+  --font-size-xs: 0.75rem;
+  --font-size-sm: 0.875rem;
+  --font-size-base: 1rem;
+  --font-size-lg: 1.125rem;
+  --font-size-xl: 1.25rem;
+  --font-size-2xl: 1.5rem;
+  --font-size-3xl: 1.875rem;
+  --font-size-4xl: 2.25rem;
+
+  --font-weight-normal: 400;
+  --font-weight-medium: 500;
+  --font-weight-semibold: 600;
+  --font-weight-bold: 700;
+
+  --line-height-tight: 1.25;
+  --line-height-snug: 1.375;
+  --line-height-normal: 1.5;
+  --line-height-relaxed: 1.625;
+
+  --letter-spacing-tight: -0.025em;
+  --letter-spacing-normal: 0em;
+  --letter-spacing-wide: 0.025em;
+
+  /* === SPACING (Standard — 4px base) === */
+  --spacing-px: 1px;
+  --spacing-0: 0;
+  --spacing-1: 0.25rem;
+  --spacing-2: 0.5rem;
+  --spacing-3: 0.75rem;
+  --spacing-4: 1rem;
+  --spacing-5: 1.25rem;
+  --spacing-6: 1.5rem;
+  --spacing-8: 2rem;
+  --spacing-10: 2.5rem;
+  --spacing-12: 3rem;
+  --spacing-16: 4rem;
+  --spacing-20: 5rem;
+  --spacing-24: 6rem;
+  --spacing-32: 8rem;
+
+  /* === BORDER RADIUS === */
+  --radius-none: 0;
+  --radius-sm: 0.25rem;
+  --radius-md: 0.375rem;
+  --radius-lg: 0.5rem;
+  --radius-xl: 0.75rem;
+  --radius-2xl: 1rem;
+  --radius-card: 0.875rem;
+  --radius-input: 0.625rem;
+  --radius-btn: 0.625rem;
+  --radius-full: 9999px;
+
+  /* === SHADOWS — elevated but restrained === */
+  --shadow-xs: 0 1px 2px 0 oklch(0.2 0.01 270 / 0.04);
+  --shadow-sm:
+    0 1px 3px 0 oklch(0.2 0.01 270 / 0.06), 0 1px 2px -1px oklch(0.2 0.01 270 / 0.04);
+  --shadow-md:
+    0 4px 6px -1px oklch(0.2 0.01 270 / 0.07), 0 2px 4px -2px oklch(0.2 0.01 270 / 0.04);
+  --shadow-lg:
+    0 10px 15px -3px oklch(0.2 0.01 270 / 0.07), 0 4px 6px -4px oklch(0.2 0.01 270 / 0.04);
+  --shadow-xl:
+    0 20px 25px -5px oklch(0.2 0.01 270 / 0.08), 0 8px 10px -6px oklch(0.2 0.01 270 / 0.04);
+  --shadow-card: 0 1px 2px 0 oklch(0.2 0.01 270 / 0.05);
+  /* near-flat lift */
+  --shadow-sidebar: 1px 0 0 0 oklch(0.2 0.01 270 / 0.04), 2px 0 4px 0 oklch(0.2 0.01 270 / 0.03);
+
+  /* === Z-INDEX === */
+  --z-base: 0;
+  --z-raised: 10;
+  --z-dropdown: 100;
+  --z-overlay: 200;
+  --z-modal: 300;
+  --z-toast: 400;
+  --z-tooltip: 500;
+
+  /* === MOTION === */
+  --duration-instant: 0ms;
+  --duration-fast: 100ms;
+  --duration-normal: 200ms;
+  --duration-slow: 300ms;
+  --duration-slower: 500ms;
+  --ease-linear: linear;
+  --ease-in: cubic-bezier(0.4, 0, 1, 1);
+  --ease-out: cubic-bezier(0, 0, 0.2, 1);
+  --ease-in-out: cubic-bezier(0.4, 0, 0.2, 1);
+
+  /* === BREAKPOINTS === */
+  --breakpoint-sm: 640px;
+  --breakpoint-md: 768px;
+  --breakpoint-lg: 1024px;
+  --breakpoint-xl: 1280px;
+  --breakpoint-2xl: 1536px;
+}
+
+@layer base {
+
+  /*
+   * .dark lives here, not in @theme, because @theme is a token-namespace
+   * declaration — every var in it generates a matching utility class
+   * (bg-primary, text-sidebar-foreground, etc). `.dark` is a class selector
+   * that conditionally overrides those same custom properties at runtime;
+   * that's plain CSS, so it belongs with the rest of the selector-scoped
+   * rules below (:root, body, ::selection), not inside the token namespace.
+   */
+  :root {
+    color-scheme: light;
+  }
+
+  .dark {
+    color-scheme: dark;
+
+    /* Void background — unchanged, this read is correct */
+    --color-background: oklch(0.03 0.005 270);
+    --color-foreground: oklch(0.95 0.004 270);
+
+    /* Cards: lifted from 0.165 → 0.185 so panels/zebra rows read at a glance */
+    --color-card: oklch(0.185 0.012 270);
+    --color-card-foreground: oklch(0.95 0.004 270);
+    --color-popover: oklch(0.19 0.012 270);
+    --color-popover-foreground: oklch(0.95 0.004 270);
+
+    /* Sidebar: was darker than the page bg (0.02 vs 0.03) so it disappeared.
+       Now sits as its own layer BETWEEN background and card — reads as
+       distinct chrome instead of void, and distinct from light mode's navy. */
+    --color-sidebar: oklch(0.105 0.02 275);
+    --color-sidebar-foreground: oklch(0.8 0.005 270);
+    --color-sidebar-border: oklch(0.24 0.02 275);
+    --color-sidebar-active-bg: oklch(0.24 0.11 275);
+    --color-sidebar-active-text: oklch(0.82 0.17 275);
+    --color-sidebar-hover-bg: oklch(0.15 0.03 275);
+    --color-sidebar-muted: oklch(0.5 0.006 270);
+
+    /* Primary — bluish violet on dark bg, brighter for contrast */
+    --color-primary: oklch(0.64 0.21 275);
+    --color-primary-foreground: oklch(0.07 0.02 275);
+    --color-primary-hover: oklch(0.72 0.19 275);
+    --color-primary-subtle: oklch(0.19 0.075 275);
+
+    --color-secondary: oklch(0.125 0.008 270);
+    --color-secondary-foreground: oklch(0.9 0.004 270);
+    --color-secondary-accent: oklch(0.64 0.15 250);
+    --color-secondary-accent-subtle: oklch(0.19 0.05 250);
+
+    --color-muted: oklch(0.125 0.008 270);
+    --color-muted-foreground: oklch(0.65 0.008 270);
+    --color-accent: oklch(0.215 0.012 270);
+    --color-accent-foreground: oklch(0.95 0.004 270);
+    --color-border: oklch(0.24 0.012 270);
+    --color-border-strong: oklch(0.32 0.012 270);
+    --color-input: oklch(0.24 0.012 270);
+    --color-ring: oklch(0.64 0.21 275);
+    --color-warning-subtle: oklch(0.22 0.055 80);
+    --color-info: oklch(0.64 0.15 250);
+    --color-info-foreground: oklch(0.08 0 0);
+    --color-info-subtle: oklch(0.19 0.05 250);
+
+    --color-chart-1: oklch(0.64 0.21 275);
+    --color-chart-2: oklch(0.5 0.15 275);
+    --color-chart-3: oklch(0.64 0.15 250);
+    --color-chart-4: oklch(0.78 0.17 80);
+    --color-chart-5: oklch(0.66 0.22 25);
+
+    /* Shadows — stronger, since matte cards lean on shadow/border rather
+       than brightness for depth */
+    --shadow-xs: 0 1px 2px 0 oklch(0 0 0 / 0.45);
+    --shadow-sm: 0 1px 3px 0 oklch(0 0 0 / 0.5), 0 1px 2px -1px oklch(0 0 0 / 0.38);
+    --shadow-md: 0 4px 6px -1px oklch(0 0 0 / 0.55), 0 2px 4px -2px oklch(0 0 0 / 0.42);
+    --shadow-lg: 0 10px 15px -3px oklch(0 0 0 / 0.6), 0 4px 6px -4px oklch(0 0 0 / 0.48);
+    --shadow-xl: 0 20px 25px -5px oklch(0 0 0 / 0.65), 0 8px 10px -6px oklch(0 0 0 / 0.54);
+    --shadow-card: 0 1px 3px 0 oklch(0 0 0 / 0.3), 0 1px 2px -1px oklch(0 0 0 / 0.22);
+    --shadow-sidebar: 1px 0 0 0 oklch(0 0 0 / 0.3), 3px 0 6px 0 oklch(0 0 0 / 0.2);
+  }
+
+  * {
+    box-sizing: border-box;
+  }
+
+  html,
+  body {
+    margin: 0;
+    padding: 0;
+  }
+
+  html {
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+    font-weight: var(--font-weight-medium);
+    scroll-behavior: smooth;
+  }
+
+  input[type="number"]::-webkit-outer-spin-button,
+  input[type="number"]::-webkit-inner-spin-button {
+    -webkit-appearance: none;
+    margin: 0;
+  }
+
+  input[type="number"] {
+    -moz-appearance: textfield;
+    appearance: textfield;
+  }
+
+  button:not(:disabled) {
+    cursor: pointer;
+  }
+
+  body {
+    background-color: var(--color-background);
+    color: var(--color-foreground);
+    font-family: var(--font-sans);
+    font-size: var(--font-size-base);
+    line-height: var(--line-height-normal);
+    font-weight: var(--font-weight-medium);
+  }
+
+  ::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  ::-webkit-scrollbar-thumb {
+    background: var(--color-border);
+    border-radius: var(--radius-full);
+  }
+
+  ::-webkit-scrollbar-thumb:hover {
+    background: var(--color-border-strong);
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-ring);
+    outline-offset: 2px;
+  }
+
+  ::selection {
+    background: var(--color-primary-subtle);
+    color: var(--color-foreground);
+  }
+}
+
+@layer utilities {
+  @keyframes slide-in-right {
+    from {
+      opacity: 0;
+      transform: translateX(16px);
+    }
+
+    to {
+      opacity: 1;
+      transform: translateX(0);
+    }
+  }
+
+  .animate-slide-in-right {
+    animation: slide-in-right var(--duration-normal) var(--ease-out);
+  }
+
+  @keyframes slide-down {
+    from {
+      opacity: 0;
+      transform: translateY(-8px);
+    }
+
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+
+  .animate-slide-down {
+    animation: slide-down var(--duration-normal) var(--ease-out);
+  }
+
+  @keyframes shimmer {
+    0% {
+      background-position: 200% 0;
+    }
+
+    100% {
+      background-position: -200% 0;
+    }
+  }
+
+  .animate-shimmer {
+    animation: shimmer 1.5s infinite linear;
+    background: linear-gradient(90deg, var(--color-muted) 0%, color-mix(in oklab, var(--color-muted) 70%, var(--color-border) 30%) 50%, var(--color-muted) 100%);
+    background-size: 200% 100%;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .animate-shimmer {
+      animation: none;
+      background: var(--color-muted);
+    }
+  }
+
+  .sidebar {
+    background-color: var(--color-sidebar);
+    color: var(--color-sidebar-foreground);
+    box-shadow: var(--shadow-sidebar);
+  }
+
+  .text-display {
+    font-family: var(--font-display);
+    font-weight: var(--font-weight-semibold);
+    letter-spacing: var(--letter-spacing-tight);
+  }
+
+  .table-enterprise {
+    font-size: var(--font-size-sm);
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* Hide scrollbar on horizontally scrollable containers (e.g. the stepper)
+     while keeping the content scrollable. */
+  .scrollbar-hide {
+    -ms-overflow-style: none;
+    scrollbar-width: none;
+  }
+
+  .scrollbar-hide::-webkit-scrollbar {
+    display: none;
+  }
+
+  .status-badge {
+    border: 1px solid transparent;
+    background: var(--status-bg, color-mix(in oklab, var(--color-card) 58%, var(--color-muted) 42%));
+    color: var(--status-fg, var(--color-foreground));
+    box-shadow: inset 0 1px 0 0 oklch(1 0 0 / 0.12);
+  }
+
+  .status-indicator {
+    position: relative;
+    display: inline-flex;
+    width: 1rem;
+    height: 1rem;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    border-radius: var(--radius-full);
+  }
+
+  .status-indicator::after {
+    content: "";
+    position: absolute;
+    inset: 2px;
+    border-radius: inherit;
+  }
+
+  .status-indicator-muted {
+    border: 1px dashed color-mix(in oklab, var(--color-muted-foreground) 68%, var(--color-card) 32%);
+    background: color-mix(in oklab, var(--color-card) 84%, var(--color-muted) 16%);
+  }
+
+  .status-indicator-muted::after {
+    inset: 3px;
+    border: 1px dashed color-mix(in oklab, var(--color-muted-foreground) 58%, var(--color-card) 42%);
+  }
+
+  .status-indicator-warning,
+  .status-indicator-info {
+    border: 1px solid var(--indicator-border);
+    background: color-mix(in oklab, var(--indicator-soft) 28%, var(--color-card) 72%);
+  }
+
+  .status-indicator-warning::after,
+  .status-indicator-info::after {
+    background: linear-gradient(to right,
+        var(--indicator-strong) 0 44%,
+        color-mix(in oklab, var(--indicator-border) 60%, var(--color-card) 40%) 44% 50%,
+        color-mix(in oklab, var(--color-card) 94%, var(--indicator-soft) 6%) 50% 100%);
+  }
+
+  .status-indicator-success {
+    background: var(--color-success);
+    color: var(--color-success-foreground);
+    box-shadow: 0 1px 2px 0 oklch(0.2 0.02 275 / 0.1);
+  }
+
+  .status-indicator-success::after {
+    content: none;
+  }
+
+  .status-indicator-destructive {
+    border: 1px solid color-mix(in oklab, var(--color-destructive) 24%, var(--color-border) 76%);
+    background: color-mix(in oklab, var(--color-card) 86%, var(--color-destructive-subtle) 14%);
+  }
+
+  .status-indicator-destructive::after {
+    inset: 3px;
+    background: var(--color-destructive);
+    opacity: 0.9;
+  }
+
+  .badge-success {
+    --status-bg: color-mix(in oklab, var(--color-card) 60%, var(--color-muted) 40%);
+    --status-fg: color-mix(in oklab, var(--color-success) 82%, var(--color-foreground) 18%);
+  }
+
+  .badge-primary {
+    --status-bg: var(--color-primary);
+    --status-fg: var(--color-primary-foreground);
+  }
+
+  .badge-warning {
+    --indicator-soft: var(--color-warning-subtle);
+    --indicator-strong: var(--color-warning);
+    --indicator-border: color-mix(in oklab, var(--color-warning) 26%, var(--color-border) 74%);
+    --status-bg: color-mix(in oklab, var(--color-card) 60%, var(--color-muted) 40%);
+    --status-fg: color-mix(in oklab, var(--color-warning) 76%, var(--color-foreground) 24%);
+  }
+
+  .badge-destructive {
+    --status-bg: color-mix(in oklab, var(--color-card) 60%, var(--color-muted) 40%);
+    --status-fg: color-mix(in oklab, var(--color-destructive) 78%, var(--color-foreground) 22%);
+  }
+
+  .badge-info {
+    --indicator-soft: var(--color-info-subtle);
+    --indicator-strong: var(--color-info);
+    --indicator-border: color-mix(in oklab, var(--color-info) 24%, var(--color-border) 76%);
+    --status-bg: color-mix(in oklab, var(--color-card) 60%, var(--color-muted) 40%);
+    --status-fg: color-mix(in oklab, var(--color-info) 76%, var(--color-foreground) 24%);
+  }
+
+  .badge-muted {
+    --status-bg: color-mix(in oklab, var(--color-card) 60%, var(--color-muted) 40%);
+    --status-fg: color-mix(in oklab, var(--color-muted-foreground) 86%, var(--color-foreground) 14%);
+  }
+
+  @keyframes accordion-down {
+    from {
+      height: 0;
+    }
+
+    to {
+      height: var(--radix-accordion-content-height);
+    }
+  }
+
+  @keyframes accordion-up {
+    from {
+      height: var(--radix-accordion-content-height);
+    }
+
+    to {
+      height: 0;
+    }
+  }
+
+  .animate-accordion-down {
+    animation: accordion-down 0.2s ease-out;
+  }
+
+  .animate-accordion-up {
+    animation: accordion-up 0.2s ease-out;
+  }
+}

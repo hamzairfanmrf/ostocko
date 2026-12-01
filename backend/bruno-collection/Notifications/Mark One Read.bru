@@ -1,0 +1,26 @@
+meta {
+  name: Mark One Read
+  type: http
+  seq: 4
+}
+
+patch {
+  url: {{baseUrl}}/api/notifications/:id/read
+  body: none
+  auth: bearer
+}
+
+params:path {
+  id: 
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+docs {
+  # Mark One Read
+
+  Requires `notification.update`. Marks a single notification (owned by the
+  current user) as read. Returns `{ updated: 0|1 }`.
+}

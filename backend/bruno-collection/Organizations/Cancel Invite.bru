@@ -1,0 +1,23 @@
+meta {
+  name: Cancel Invite
+  type: http
+  seq: 8
+}
+
+delete {
+  url: {{baseUrl}}/api/organizations/invites/{{inviteId}}
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+docs {
+  # Cancel Invite
+
+  Requires `users.delete`. Revokes a pending invitation so its token can no longer be used.
+
+  Uses the `inviteId` variable (set by **Invite User**, or copy one from **List Invites**).
+}

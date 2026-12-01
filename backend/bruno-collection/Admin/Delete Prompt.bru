@@ -1,0 +1,23 @@
+meta {
+  name: Delete Prompt
+  type: http
+  seq: 17
+}
+
+delete {
+  url: {{baseUrl}}/api/admin/prompts/{{promptSlug}}
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+docs {
+  # Delete Prompt Template (Platform)
+
+  Platform admins only, requires `prompts.update`.
+  Deletes a prompt template by slug.
+  Proxied from the AI Gateway's DELETE /v1/prompts/{slug}.
+}

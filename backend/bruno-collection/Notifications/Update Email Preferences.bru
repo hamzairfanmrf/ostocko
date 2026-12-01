@@ -1,0 +1,40 @@
+meta {
+  name: Update Email Preferences
+  type: http
+  seq: 6
+}
+
+patch {
+  url: {{baseUrl}}/api/notifications/preferences
+  body: json
+  auth: bearer
+}
+
+body:json {
+  {
+    "preferences": [
+      { "type": "REQUEST_SENT", "enabled": false }
+    ]
+  }
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+docs {
+  # Update Email Preferences
+
+  Requires `notification.update`. Upserts the current user's per-type email
+  opt-out rows. Only the listed types are touched — unlisted types are left
+  unchanged.
+
+  Request body:
+  ```json
+  {
+    "preferences": [
+      { "type": "REQUEST_SENT", "enabled": false }
+    ]
+  }
+  ```
+}

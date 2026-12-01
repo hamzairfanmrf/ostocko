@@ -1,0 +1,80 @@
+// ---------------------------------------------------------------------------
+// Activity feed
+//
+// A curated, user-facing record of meaningful business events. Distinct from
+// `audit_logs` (internal compliance trail) and from `notifications` (which can
+// be noisy). Every row is explicitly recorded by a module (ActivityService)
+// when a significant event happens, or backfilled from historical
+// notifications on the initial migration.
+//
+// `actor` is the user who performed the event (System for scheduler-driven
+// events); `actorName` is denormalized so the feed renders without a join and
+// survives user deletion.
+// ---------------------------------------------------------------------------
+
+enum ActivityCategory {
+  RFQ
+  QUOTATION
+  CATALOG
+  SUBSCRIPTION
+  VERIFICATION
+  ORGANIZATION
+  PROCUREMENT
+  SUPPLIER
+}
+
+enum ActivityAction {
+  CREATED
+  UPDATED
+  SENT
+  SUBMITTED
+  REVISED
+  RECEIVED
+  AWARDED
+  DECLINED
+  CLOSED
+  FINALIZED
+  IMPORTED
+  PROCESSED
+  CONFIRMED
+  FAILED
+  ACTIVATED
+  RENEWED
+  PLAN_CHANGED
+  PAUSED
+  RESUMED
+  CANCELED
+  EXPIRED
+  EXPIRING
+  PAST_DUE
+  RECOVERED
+  TRIAL_ENDED
+  APPROVED
+  SUSPENDED
+  VERIFIED
+  ACTION_REQUIRED
+  REQUEST_CHANGES
+  INVITED
+}
+
+model Activity {
+  id        String          @id @default(cuid())
+  category  ActivityCategory
+  action    ActivityAction
+  title     String
+  message   String          @db.Text
+  data      Json?
+  entityType String?
+  entityId   String?
+  actorId    String?
+  actor      User?           @relation(fields: [actorId], references: [id], onDelete: SetNull)
+  actorName  String
+  organizationId String
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  createdAt DateTime        @default(now())
+
+  @@index([organizationId, createdAt])
+  @@index([category, createdAt])
+  @@index([entityType, entityId])
+  @@map("activities")
+}

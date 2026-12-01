@@ -1,0 +1,43 @@
+meta {
+  name: Create User
+  type: http
+  seq: 3
+}
+
+post {
+  url: {{baseUrl}}/api/users
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+body:json {
+  {
+    "email": "staff@healthcare-pharmacy.com",
+    "firstName": "Staff",
+    "lastName": "Member",
+    "password": "Member@12345",
+    "roleId": "{{roleId}}"
+  }
+}
+
+script:post-response {
+  if (res.status === 201 && res.body.data?.id) {
+    bru.setVar("userId", res.body.data.id);
+  }
+}
+
+docs {
+  # Create User
+
+  Requires `users.create`. Creates a user directly in the caller's own organization
+  (no email invite flow). For the invite flow use **Organizations > Invite User**.
+
+  - `roleId` (optional) — an organization-scoped role id
+  - `password` — 8–128 chars
+
+  Saves the new user id into the `userId` variable.
+}

@@ -1,0 +1,29 @@
+meta {
+  name: List Catalogs
+  type: http
+  seq: 3
+}
+
+get {
+  url: {{baseUrl}}/api/catalog-imports?page=1&limit=20&sortBy=createdAt&order=desc
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+params:query {
+  page: 1
+  limit: 20
+  sortBy: createdAt
+  order: desc
+  ~status: REVIEW_REQUIRED
+}
+
+docs {
+  # List Catalog Imports
+  PHARMACY only, requires `catalog.read`.
+  Paginated list. Optional filter by status.
+}

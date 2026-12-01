@@ -1,0 +1,43 @@
+meta {
+  name: Create Organization
+  type: http
+  seq: 3
+}
+
+post {
+  url: {{baseUrl}}/api/admin/organizations
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+body:json {
+  {
+    "name": "Acme Wholesale Pharma",
+    "type": "SUPPLIER",
+    "email": "contact@acme-pharma.com",
+    "website": "https://acme-pharma.com",
+    "status": "ACTIVE"
+  }
+}
+
+script:post-response {
+  if (res.status === 201 && res.body.data?.id) {
+    bru.setVar("orgId", res.body.data.id);
+  }
+}
+
+docs {
+  # Create Organization (Platform)
+
+  Platform admins only, requires `organizations.create`.
+
+  - `type` (required) — PHARMACY | SUPPLIER | DISTRIBUTOR | BUYER
+  - `status` (optional) — PENDING_APPROVAL (default) | ACTIVE | SUSPENDED | INACTIVE
+  - `website` (optional) — must be a valid URL
+
+  Saves the new org id into the `orgId` collection variable for the other requests.
+}

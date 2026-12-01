@@ -1,0 +1,21 @@
+meta {
+  name: List RFQ Awards
+  type: http
+  seq: 2
+}
+
+get {
+  url: {{baseUrl}}/api/rfqs/{{rfqId}}/awards
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+docs {
+  # List RFQ Awards
+
+  PHARMACY only, requires `award.read`. Lists all award allocations the
+  pharmacy issued for the RFQ.
+}

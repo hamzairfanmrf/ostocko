@@ -1,0 +1,21 @@
+meta {
+  name: Get Quotation
+  type: http
+  seq: 3
+}
+
+get {
+  url: {{baseUrl}}/api/quotations/{{quotationId}}
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+docs {
+  # Get Quotation
+
+  Fetch a single quotation by id. Accessible to the PHARMACY that owns the RFQ
+  or the SUPPLIER that submitted it. Requires `quotation.read`.
+}

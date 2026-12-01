@@ -1,0 +1,36 @@
+meta {
+  name: Signup
+  type: http
+  seq: 2
+}
+
+post {
+  url: {{baseUrl}}/api/auth/signup
+  body: json
+  auth: none
+}
+
+body:json {
+  {
+    "firstName": "Jane",
+    "lastName": "Doe",
+    "email": "jane.doe@example.com",
+    "password": "SecurePass@1",
+    "orgName": "Example Pharmacy",
+    "orgType": "PHARMACY"
+  }
+}
+
+docs {
+  # Signup
+
+  Create a new account together with an organization.
+
+  After signup the user receives a verification email. Email must be verified before login is allowed.
+
+  ## orgType values
+  PHARMACY | SUPPLIER | DISTRIBUTOR | BUYER
+
+  ## Rate limit
+  3 requests per minute.
+}

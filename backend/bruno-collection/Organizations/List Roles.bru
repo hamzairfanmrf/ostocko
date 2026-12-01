@@ -1,0 +1,22 @@
+meta {
+  name: List Roles
+  type: http
+  seq: 3
+}
+
+get {
+  url: {{baseUrl}}/api/organizations/roles
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+docs {
+  # List Organization Roles
+
+  Requires `users.read`. Returns the organization-scoped roles you can assign when inviting
+  or creating members. Copy a role id into the `roleId` variable for **Invite User** / member ops.
+}

@@ -1,0 +1,30 @@
+meta {
+  name: List Invited RFQs (Supplier)
+  type: http
+  seq: 10
+}
+
+get {
+  url: {{baseUrl}}/api/rfqs/invited?page=1&limit=20
+  body: none
+  auth: bearer
+}
+
+params:query {
+  page: 1
+  limit: 20
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+docs {
+  # List Invited RFQs (Supplier)
+
+  SUPPLIER only, requires `rfq.read`. Returns RFQs the supplier was sent
+  (status SENT or IN_REVIEW). Drafts are never visible.
+
+  Log in as a supplier org admin (e.g. owner@medsupply.com) first so
+  `accessToken` belongs to a SUPPLIER org.
+}

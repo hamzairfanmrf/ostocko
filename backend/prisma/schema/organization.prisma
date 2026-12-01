@@ -1,0 +1,256 @@
+enum OrganizationType {
+  PHARMACY
+  SUPPLIER
+  DISTRIBUTOR
+  BUYER
+}
+
+enum OrganizationStatus {
+  PENDING_APPROVAL
+  ACTIVE
+  SUSPENDED
+  INACTIVE
+}
+
+/**
+ * How far outside the supplier's own location pharmacies may discover it.
+ * CITY         — only pharmacies in the same city (and country)
+ * MUNICIPALITY — pharmacies in the same municipality/commune (and country)
+ * STATE        — pharmacies in the same state/region (and country)
+ * COUNTRY      — pharmacies in the same country
+ * ANYWHERE     — discoverable by all pharmacies regardless of location
+ */
+enum DiscoveryScope {
+  CITY
+  MUNICIPALITY
+  STATE
+  COUNTRY
+  ANYWHERE
+}
+
+model Organization {
+  id      String             @id @default(cuid())
+  name    String
+  slug    String             @unique
+  type    OrganizationType
+  status  OrganizationStatus @default(PENDING_APPROVAL)
+  email   String             @unique
+  phone   String?
+  address String?
+  city    String?
+  // Municipality / commune / district — the primary administrative unit in
+  // several countries (e.g. Algeria, where business districts like Dely
+  // Ibrahim in Algiers are municipalities, not cities).
+  municipality String?
+  state   String?
+  country String?
+  pinCode String?
+  taxId   String?            @unique
+  website String?
+  logoUrl String?
+
+  // Contact person — optional designated contact for the organization.
+  // Legacy free-text fields (kept for external suppliers / backwards compat).
+  contactPerson String?
+  contactEmail  String?
+  contactPhone  String?
+  // Preferred: reference to a real org member (verified user). When set, the
+  // public profile renders the linked user (avatar, verified badge) instead of
+  // the free-text values above.
+  contactUserId String? @unique
+  contactUser   User?   @relation("OrgContactUser", fields: [contactUserId], references: [id], onDelete: SetNull)
+  // Organization-level base currency (ISO 4217, uppercase, e.g. "USD").
+  // All quotations and purchase orders prepared by this org are priced in it.
+  currency String @default("USD")
+
+  // Supplier-only: how far outside the org's own address pharmacies may
+  // discover it. Ignored for non-supplier orgs. Defaults to CITY (local).
+  discoveryScope DiscoveryScope @default(CITY)
+
+  // Set when this org joined via an OrganizationInvite from another org.
+  // Lets the inviter treat the invitee as a known partner (e.g. a future
+  // "my suppliers" list) without scraping accepted invite records.
+  referredByOrgId String?
+  referredByOrg   Organization? @relation("OrgReferrals", fields: [referredByOrgId], references: [id], onDelete: SetNull)
+  referredOrgs    Organization[] @relation("OrgReferrals")
+
+  owner   User?   @relation("OrgOwner", fields: [ownerId], references: [id])
+  ownerId String? @unique
+
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  approvedAt  DateTime?
+  suspendedAt DateTime?
+  deletedAt   DateTime?
+  deletedBy   String?
+
+  members                User[]
+  userInvites            UserInvite[]
+  orgInvites             OrganizationInvite[] @relation("OrgInvites")
+  rfqs                   Rfq[]
+  quotations             Quotation[]
+  supplierInvitations    SupplierInvitation[]       @relation("SupplierInvitations")
+  supplierStats          SupplierStats?
+  notifications          Notification[]
+  auditLogs              AuditLog[]
+  activities             Activity[]
+  awardsMade             AwardAllocation[]          @relation("AwardPharmacy")
+  awardsReceived         AwardAllocation[]          @relation("AwardSupplier")
+  purchaseOrdersMade     PurchaseOrder[]            @relation("PurchaseOrderPharmacy")
+  purchaseOrdersReceived PurchaseOrder[]            @relation("PurchaseOrderSupplier")
+  externalSuppliers      ExternalSupplier[]
+  catalogs               Catalog[]
+  supplierCatalogs       SupplierCatalog[]
+  supplierProducts       SupplierProduct[]
+  billingCustomers       BillingCustomer[]
+  subscriptions          OrganizationSubscription[]
+  checkoutIntents        OrganizationSubscriptionIntent[]
+  verification           OrganizationVerification?
+  verificationDocuments  OrganizationVerificationDocument[]
+
+  @@index([type, status])
+  @@index([email])
+  @@index([deletedAt])
+  @@map("organizations")
+}
+
+model User {
+  id            String   @id @default(cuid())
+  email         String   @unique
+  passwordHash  String
+  firstName     String
+  lastName      String
+  emailVerified Boolean  @default(false)
+  userType      UserType
+  isActive      Boolean  @default(true)
+  phone         String?
+  avatarUrl     String?
+
+  organizationId String?
+  organization   Organization? @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  roleId String?
+  role   Role?   @relation(fields: [roleId], references: [id])
+
+  lastLoginAt DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  deletedAt   DateTime?
+  deletedBy   String?
+
+  // Verification-email resend anti-abuse (WhatsApp-style escalating cooldown):
+  // the counter/streak grows with every resend request so repeated asks are
+  // throttled harder, while the streak decays after a quiet window.
+  verificationResendCount  Int       @default(0)
+  verificationResendLastAt DateTime?
+
+  ownedOrg              Organization?        @relation("OrgOwner")
+  contactForOrg         Organization?        @relation("OrgContactUser")
+  createdRfqs           Rfq[]                @relation("RfqCreator")
+  finalizedRfqs         Rfq[]                @relation("RfqFinalizer")
+  createdQuotations     Quotation[]          @relation("QuotationCreator")
+  awardAllocations      AwardAllocation[]    @relation("AwardCreator")
+  createdPurchaseOrders PurchaseOrder[]      @relation("PurchaseOrderCreator")
+  createdCatalogs       Catalog[]            @relation("CatalogCreator")
+  confirmedCatalogs     Catalog[]            @relation("CatalogConfirmer")
+  createdSupplierProducts SupplierProduct[]  @relation("SupplierProductCreator")
+  createdSupplierCatalogs SupplierCatalog[]  @relation("SupplierCatalogCreator")
+  confirmedSupplierCatalogs SupplierCatalog[] @relation("SupplierCatalogConfirmer")
+  notifications         Notification[]
+  emailPreferences      UserEmailPreference[]
+  auditLogs             AuditLog[]
+  activities            Activity[]
+  verificationTokens    VerificationToken[]
+  passwordResetTokens   PasswordResetToken[]
+  refreshTokens         RefreshToken[]
+
+  @@index([organizationId])
+  @@index([userType])
+  @@index([email])
+  @@index([deletedAt])
+  @@map("users")
+}
+
+model VerificationToken {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash String   @unique
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+  @@map("verification_tokens")
+}
+
+model PasswordResetToken {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash String   @unique
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+  @@map("password_reset_tokens")
+}
+
+model RefreshToken {
+  id        String    @id @default(cuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash String    @unique
+  expiresAt DateTime
+  revokedAt DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([userId])
+  @@map("refresh_tokens")
+}
+
+model UserInvite {
+  id         String    @id @default(cuid())
+  email      String
+  roleId     String
+  role       Role      @relation(fields: [roleId], references: [id])
+  tokenHash  String    @unique
+  expiresAt  DateTime
+  acceptedAt DateTime?
+
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([tokenHash])
+  @@index([email, organizationId])
+  @@index([expiresAt])
+  @@map("user_invites")
+}
+
+/**
+ * Invitation sent to an external organization (supplier / pharmacy) asking it
+ * to join the platform and create its own organization. Distinct from
+ * UserInvite (which adds a member to the inviter's org).
+ */
+model OrganizationInvite {
+  id               String           @id @default(cuid())
+  email            String
+  organizationType OrganizationType
+  tokenHash        String           @unique
+  expiresAt        DateTime
+  acceptedAt       DateTime?
+
+  invitedByOrgId String
+  invitedByOrg   Organization @relation("OrgInvites", fields: [invitedByOrgId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([tokenHash])
+  @@index([email])
+  @@index([invitedByOrgId])
+  @@index([expiresAt])
+  @@map("organization_invites")
+}

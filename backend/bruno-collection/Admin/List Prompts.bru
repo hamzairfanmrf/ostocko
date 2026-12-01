@@ -1,0 +1,23 @@
+meta {
+  name: List Prompts
+  type: http
+  seq: 13
+}
+
+get {
+  url: {{baseUrl}}/api/admin/prompts
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+docs {
+  # List Prompt Templates (Platform)
+
+  Platform admins only, requires `prompts.read`.
+  Lists all prompt templates registered in the AI Gateway.
+  Proxied from the AI Gateway's GET /v1/prompts.
+}

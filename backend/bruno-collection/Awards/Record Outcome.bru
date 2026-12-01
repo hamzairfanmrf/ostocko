@@ -1,0 +1,43 @@
+meta {
+  name: Record Outcome
+  type: http
+  seq: 4
+}
+
+patch {
+  url: {{baseUrl}}/api/awards/{{awardId}}/outcome
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+body:json {
+  {
+    "deliveredQuantity": 100,
+    "actualDeliveryDate": "2026-06-18T00:00:00.000Z",
+    "outcomeNotes": "Delivered in full."
+  }
+}
+
+docs {
+  # Record Outcome
+
+  PHARMACY only, requires `award.outcome`. Records the delivery outcome for one
+  allocation.
+
+  `deliveredQuantity` is the authoritative running total for the allocation,
+  not a per-event increment — each call overwrites the previous value (and the
+  derived status / on-time flag).
+
+  The `outcomeStatus` is computed from the delivered vs awarded quantities:
+
+  - **`DELIVERED`** when `deliveredQuantity >= awardedQuantity`.
+  - **`PARTIALLY_DELIVERED`** when some but not the full quantity was delivered.
+
+  Optional `expectedDeliveryDate` and close fields may also be supplied.
+  `deliveredOnTime` is computed by comparing `actualDeliveryDate` against the
+  expected delivery date.
+}

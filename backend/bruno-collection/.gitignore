@@ -1,0 +1,9 @@
+# Ignore environment files with sensitive tokens
+# Users should configure their own tokens locally
+*.bru.local
+
+# Ignore any local Bruno settings
+.bruno/
+
+# Keep the template environment files
+!environments/*.bru

@@ -1,0 +1,21 @@
+meta {
+  name: List My Quotations
+  type: http
+  seq: 2
+}
+
+get {
+  url: {{baseUrl}}/api/quotations
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+docs {
+  # List My Quotations
+
+  SUPPLIER only, requires `quotation.read`. Lists the quotations the supplier
+  has submitted.
+}

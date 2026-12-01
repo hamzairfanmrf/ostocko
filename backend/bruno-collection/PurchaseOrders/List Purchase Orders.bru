@@ -1,0 +1,21 @@
+meta {
+  name: List Purchase Orders
+  type: http
+  seq: 1
+}
+
+get {
+  url: {{baseUrl}}/api/purchase-orders
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+docs {
+  # List Purchase Orders
+
+  List all purchase orders for the authenticated user's organization. Requires `orders.read`.
+}

@@ -1,0 +1,26 @@
+meta {
+  name: List My Notifications
+  type: http
+  seq: 1
+}
+
+get {
+  url: {{baseUrl}}/api/notifications?page=1&limit=20
+  auth: bearer
+}
+
+params:query {
+  page: 1
+  limit: 20
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+docs {
+  # List My Notifications
+
+  Requires `notification.read`. Returns the current user's in-app
+  notifications, newest first, paginated.
+}

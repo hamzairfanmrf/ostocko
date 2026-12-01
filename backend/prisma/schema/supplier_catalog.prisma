@@ -1,0 +1,59 @@
+// ============================================================================
+// SUPPLIER CATALOG IMPORT (Phase 2)
+// ============================================================================
+// Supplier-owned catalog import. Mirrors the pharmacy-owned Catalog flow
+// but tenant is the supplier Organization. A supplier uploads a file or
+// pastes text, OCR+AI extracts SupplierProduct rows with catalogId set,
+// then supplier reviews and confirms. Completed catalogs count toward the
+// catalog_import entitlement; imported products count toward supplier_products.
+
+model SupplierCatalog {
+  id String @id @default(cuid())
+
+  // Display name (e.g. "Catalog-Jan-2026")
+  name        String
+  sourceType  CatalogSourceType
+  fileName    String?
+  fileUrl     String?
+  mimeType    String?
+  rawText     String? @db.Text
+  contentHash String
+
+  // Processing
+  status        CatalogStatus @default(PENDING)
+  ocrRequestId  String? @unique
+  ocrResultText String? @db.Text
+  errorMessage  String? @db.Text
+  queuedAt      DateTime?
+  processedAt   DateTime?
+
+  // Review & confirmation
+  confirmedById String?
+  confirmedBy   User? @relation("SupplierCatalogConfirmer", fields: [confirmedById], references: [id])
+  confirmedAt   DateTime?
+
+  // Tenant isolation — supplier org that owns this catalog
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  // Creator tracking
+  createdById String
+  createdBy   User @relation("SupplierCatalogCreator", fields: [createdById], references: [id])
+
+  // Metadata
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Soft delete
+  deletedAt DateTime?
+  deletedBy String?
+
+  // Relations
+  products SupplierProduct[]
+
+  @@index([organizationId, status])
+  @@index([organizationId, createdAt])
+  @@index([status])
+  @@index([deletedAt])
+  @@map("supplier_catalogs")
+}

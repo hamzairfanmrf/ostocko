@@ -1,0 +1,28 @@
+meta {
+  name: Confirm Catalog
+  type: http
+  seq: 5
+}
+
+patch {
+  url: {{baseUrl}}/api/catalog-imports/{{catalogId}}/confirm
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+body:json {
+  {
+    "notes": "Supplier info and pricing look correct"
+  }
+}
+
+docs {
+  # Confirm Catalog Import
+  PHARMACY only, requires `catalog.update`.
+  Confirms the reviewed import. Status changes to COMPLETED.
+  The supplier becomes usable in RFQ workflows.
+}

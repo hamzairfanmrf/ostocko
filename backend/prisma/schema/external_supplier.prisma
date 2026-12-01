@@ -1,0 +1,66 @@
+// ============================================================================
+// EXTERNAL SUPPLIER
+// ============================================================================
+// External suppliers are suppliers not registered on the platform.
+// They are managed by a pharmacy organization and share similar fields
+// to platform-registered supplier organizations, but without an orgId
+// since they are not platform tenants.
+
+enum ExternalSupplierStatus {
+  ACTIVE
+  INACTIVE
+}
+
+model ExternalSupplier {
+  id String @id @default(cuid())
+
+  // Core supplier info
+  name    String
+  email   String?
+  phone   String?
+  address String?
+  city    String?
+  // Municipality / commune / district — see Organization.municipality.
+  municipality String?
+  state   String?
+  country String?
+  pinCode String?
+  taxId   String?
+  website String?
+
+  // Contact person
+  contactPerson String?
+  contactEmail  String?
+  contactPhone  String?
+
+  // Status
+  status ExternalSupplierStatus @default(ACTIVE)
+
+  // Notes
+  notes String? @db.Text
+
+  // Tenant isolation — the pharmacy that manages this external supplier
+  pharmacyId String
+  pharmacy   Organization @relation(fields: [pharmacyId], references: [id], onDelete: Cascade)
+
+  // Metadata
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Relations
+  catalogs         Catalog[]
+  invitations      ExternalSupplierInvitation[]
+  quotations       Quotation[]
+  awardAllocations AwardAllocation[]
+  purchaseOrders   PurchaseOrder[]
+
+  // Soft delete
+  deletedAt DateTime?
+  deletedBy String?
+
+  @@unique([pharmacyId, name, email])
+  @@index([pharmacyId])
+  @@index([pharmacyId, status])
+  @@index([deletedAt])
+  @@map("external_suppliers")
+}

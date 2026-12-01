@@ -1,0 +1,31 @@
+meta {
+  name: Update User
+  type: http
+  seq: 8
+}
+
+patch {
+  url: {{baseUrl}}/api/admin/users/{{userId}}
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+body:json {
+  {
+    "firstName": "Updated",
+    "isActive": false
+  }
+}
+
+docs {
+  # Update User (Platform)
+
+  Platform admins only, requires `users.update`. All fields optional — send only what changes.
+
+  Editable: `firstName`, `lastName`, `email`, `isActive`, `roleId`, `organizationId`.
+  Set `isActive: false` to deactivate the account.
+}

@@ -1,0 +1,27 @@
+meta {
+  name: Get RFQ
+  type: http
+  seq: 4
+}
+
+get {
+  url: {{baseUrl}}/api/rfqs/{{rfqId}}
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+docs {
+  # Get RFQ by ID
+
+  Requires `rfq.read`.
+
+  - **Pharmacy** (owner org): returns the RFQ in full with items and all supplier
+    invitations.
+  - **Supplier** (invited): returns the RFQ with only its own `invitation`, and
+    marks that invitation **VIEWED** (idempotent). Drafts are not visible to
+    suppliers (404).
+}

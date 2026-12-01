@@ -1,0 +1,32 @@
+meta {
+  name: Notification Event Stream
+  type: http
+  seq: 7
+}
+
+get {
+  url: {{baseUrl}}/api/notifications/stream
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+docs {
+  # Notification Event Stream (SSE)
+
+  Requires `notification.read`. Server-sent events stream for the current
+  user. Fires on new notifications and read-state changes.
+
+  Event kinds:
+  - `notification` — a new notification row (data carries the row)
+  - `read` — `{ notificationId }` when one notification is marked read
+  - `read-all` — `{ updated: <count> }` when all are marked read
+
+  A heartbeat ping is emitted every 30s to keep the connection alive.
+
+  Note: auth uses the Authorization header or the httpOnly cookie. Native
+  `EventSource` cannot send headers, so browsers must use a fetch-based
+  stream reader with `credentials: 'include'`.
+}

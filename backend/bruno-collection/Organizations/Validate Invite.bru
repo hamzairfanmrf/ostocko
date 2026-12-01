@@ -1,0 +1,26 @@
+meta {
+  name: Validate Invite
+  type: http
+  seq: 5
+}
+
+get {
+  url: {{baseUrl}}/api/organizations/validate-invite?token={{inviteToken}}
+  body: none
+  auth: none
+}
+
+params:query {
+  token: {{inviteToken}}
+}
+
+docs {
+  # Validate Invite Token
+
+  **Public** (no auth). Checks an invitation token from the email link and returns the invited
+  email / org / role if still valid.
+
+  - `token` — the high-entropy token from the invite email (set `inviteToken` to test)
+
+  Rate limited to 10 requests / minute.
+}

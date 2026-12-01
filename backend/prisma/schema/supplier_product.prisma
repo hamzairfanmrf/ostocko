@@ -1,0 +1,55 @@
+// ============================================================================
+// SUPPLIER PRODUCT (Phase 1 — standalone catalog-less products)
+// ============================================================================
+// Products owned and managed by a supplier organization. Visible on the
+// supplier's public org profile and usable by pharmacies during RFQ creation
+// (future: searchable dropdown, price snapshot). Phase 2 will add
+// SupplierCatalog which will batch-create these rows via OCR/AI.
+
+model SupplierProduct {
+  id String @id @default(cuid())
+
+  // Tenant — supplier org that owns this product
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  // Optional link to the catalog that created this product (Phase 2)
+  catalogId String?
+  catalog   SupplierCatalog? @relation(fields: [catalogId], references: [id], onDelete: SetNull)
+
+  // Product details (mirrors CatalogProduct fields for reuse)
+  productName     String
+  description     String?  @db.Text
+  unitPrice       Decimal? @db.Decimal(10, 2)
+  currency        String? // ISO 4217, e.g. USD, DZD
+  discountPercent Decimal? @db.Decimal(5, 2)
+  quantity        Int? // stock / pack size
+  promoQuantity   Int? // buy X
+  freeQuantity    Int? // get Y free
+  manufacturer    String?
+  expiryDate      DateTime?
+  // Image URL for product image (e.g. uploaded product photo)
+  imageUrl        String? // URL to product image
+  // Visibility toggle — supplier can hide without soft-deleting
+  isActive Boolean @default(true)
+
+  // Creator tracking
+  createdById String
+  createdBy   User @relation("SupplierProductCreator", fields: [createdById], references: [id])
+
+  // Metadata
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Soft delete
+  deletedAt DateTime?
+  deletedBy String?
+
+  @@unique([organizationId, productName]) // no duplicate names per supplier
+  @@index([organizationId, isActive])
+  @@index([organizationId, createdAt])
+  @@index([catalogId])
+  @@index([deletedAt])
+  @@index([organizationId], map: "supplier_products_active_org_idx", where: { deletedAt: null, isActive: true })
+  @@map("supplier_products")
+}

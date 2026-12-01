@@ -1,0 +1,21 @@
+meta {
+  name: My Awards (Supplier)
+  type: http
+  seq: 5
+}
+
+get {
+  url: {{baseUrl}}/api/awards
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+docs {
+  # My Awards (Supplier)
+
+  SUPPLIER only, requires `award.read`. Lists the awards the supplier has
+  received (paginated).
+}

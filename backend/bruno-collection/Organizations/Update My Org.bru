@@ -1,0 +1,35 @@
+meta {
+  name: Update My Org
+  type: http
+  seq: 2
+}
+
+patch {
+  url: {{baseUrl}}/api/organizations/current
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+body:json {
+  {
+    "name": "HealthCare Pharmacy",
+    "phone": "+1-555-0123",
+    "address": "123 Main St",
+    "city": "Boston",
+    "country": "USA",
+    "website": "https://healthcare-pharmacy.com"
+  }
+}
+
+docs {
+  # Update My Organization
+
+  Requires `settings.update`. Updates the caller's own org profile. All fields optional —
+  send only what changes. Editable: `name`, `phone`, `address`, `city`, `country`, `website`.
+
+  Note: type and status are not editable here — those are platform-admin operations.
+}

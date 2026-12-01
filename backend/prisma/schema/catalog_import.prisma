@@ -1,0 +1,130 @@
+// ============================================================================
+// CATALOG IMPORT
+// ============================================================================
+// External supplier catalog ingestion. A pharmacy uploads a catalog file
+// (image/PDF) or pastes text (e.g. WhatsApp message). Background OCR + AI
+// creates the ExternalSupplier and CatalogProduct rows immediately, then
+// sets status to REVIEW_REQUIRED. The pharmacy reviews/corrects the data
+// and confirms — after which the supplier becomes usable in RFQ workflows.
+
+enum CatalogSourceType {
+  FILE
+  TEXT
+}
+
+enum CatalogStatus {
+  PENDING
+  PROCESSING
+  OCR_PROCESSING
+  CLASSIFYING
+  REVIEW_REQUIRED
+  COMPLETED
+  FAILED
+}
+
+model Catalog {
+  id String @id @default(cuid())
+
+  // Display name (set by pharmacy, e.g. "Catalog-Jan-2026")
+  name        String
+  sourceType  CatalogSourceType
+  fileName    String? // Original file name (for FILE type)
+  fileUrl     String? // Uploaded file URL (for FILE type)
+  mimeType    String? // e.g. image/png, application/pdf (for FILE type)
+  rawText     String?           @db.Text // Raw pasted text (for TEXT type, e.g. WhatsApp)
+  contentHash String // SHA-256 of file bytes or raw text — prevents duplicate imports
+
+  // Processing
+  status        CatalogStatus @default(PENDING)
+  ocrRequestId  String? // OCR service request ID for webhook matching
+  ocrResultText String?       @db.Text // OCR-extracted text, preserved for retry
+  errorMessage  String?       @db.Text
+  queuedAt      DateTime?
+  processedAt   DateTime?
+
+  // Supplier info (optional — provided at upload time so user can see which supplier
+  // is being imported even before OCR/AI processing completes)
+  supplierName  String?
+  supplierEmail String?
+  supplierPhone String?
+
+  // Review & confirmation
+  confirmedById String?
+  confirmedBy   User?     @relation("CatalogConfirmer", fields: [confirmedById], references: [id])
+  confirmedAt   DateTime?
+
+  // Tenant isolation — the pharmacy that manages this external supplier
+  pharmacyId String
+  pharmacy   Organization @relation(fields: [pharmacyId], references: [id], onDelete: Cascade)
+
+  // External supplier — created by OCR/AI processing, gates RFQ use until confirmed
+  externalSupplierId String?
+  externalSupplier   ExternalSupplier? @relation(fields: [externalSupplierId], references: [id], onDelete: SetNull)
+
+  // Creator tracking
+  createdById String
+  createdBy   User   @relation("CatalogCreator", fields: [createdById], references: [id])
+
+  // Metadata
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Soft delete
+  deletedAt DateTime?
+  deletedBy String?
+
+  // Relations
+  products CatalogProduct[]
+
+  // Partial unique index at DB level (added via migration):
+  // CREATE UNIQUE INDEX idx_catalogs_pharmacy_content_hash
+  //   ON catalogs("pharmacyId", "contentHash")
+  //   WHERE "deletedAt" IS NULL AND "status" <> 'FAILED';
+  // A pharmacy can re-import a file if the previous attempt FAILED.
+  @@unique([ocrRequestId]) // for webhook callback matching
+  @@index([pharmacyId, status])
+  @@index([pharmacyId, createdAt])
+  @@index([externalSupplierId])
+  @@index([status])
+  @@index([deletedAt])
+  @@map("catalogs")
+}
+
+model CatalogProduct {
+  id String @id @default(cuid())
+
+  // Parent catalog
+  catalogId String
+  catalog   Catalog @relation(fields: [catalogId], references: [id], onDelete: Cascade)
+
+  // Product details
+  productName     String
+  description     String? @db.Text
+  imageUrl        String? // URL to product image — consistent with SupplierProduct.imageUrl
+  unitPrice       Decimal?  @db.Decimal(10, 2)
+  currency        String?
+  discountPercent Decimal?  @db.Decimal(5, 2)
+  quantity        Int? // How many units offered at this price
+  promoQuantity   Int? // Buy X units (e.g. 10)
+  freeQuantity    Int? // Get Y units free (e.g. 5)
+  manufacturer    String?
+  expiryDate      DateTime?
+  pageNumber      Int? // Page number from OCR (null for text imports)
+
+  // Metadata
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Soft delete
+  deletedAt DateTime?
+  deletedBy String?
+
+  // Relations
+  mappingItems RfqCatalogMappingItem[]
+
+  @@unique([catalogId, productName]) // no duplicate product names within one import
+  @@index([catalogId])
+  @@index([deletedAt])
+  @@index([catalogId], map: "catalog_products_active_idx", where: { deletedAt: null })
+  @@map("catalog_products")
+}

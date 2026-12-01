@@ -1,0 +1,35 @@
+meta {
+  name: Send RFQ
+  type: http
+  seq: 6
+}
+
+post {
+  url: {{baseUrl}}/api/rfqs/{{rfqId}}/send
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+body:json {
+  {
+    "supplierIds": []
+  }
+}
+
+docs {
+  # Send a Draft RFQ
+
+  PHARMACY only, requires `rfq.update`. Moves a DRAFT to **SENT** and creates one
+  invitation per supplier.
+
+  - `supplierIds` **omitted or empty** → uses the suppliers already saved on the
+    draft.
+  - `supplierIds` **provided** → replaces the saved selection.
+
+  At least one valid ACTIVE supplier is required (else 400). Only a DRAFT can be
+  sent (sending anything else → 400).
+}

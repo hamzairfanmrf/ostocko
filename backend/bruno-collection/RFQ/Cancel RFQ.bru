@@ -1,0 +1,22 @@
+meta {
+  name: Cancel RFQ
+  type: http
+  seq: 8
+}
+
+post {
+  url: {{baseUrl}}/api/rfqs/{{rfqId}}/cancel
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+docs {
+  # Cancel RFQ
+
+  PHARMACY only, requires `rfq.update`. Allowed from DRAFT or SENT → CANCELLED.
+  Invalid transitions return 400.
+}

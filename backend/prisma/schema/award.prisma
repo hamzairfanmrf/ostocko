@@ -1,0 +1,88 @@
+// ============================================================================
+// AWARD ALLOCATION (Phase 2.2 — quantity-based awards)
+// ============================================================================
+// The award unit is an *allocation* = (RFQ item, supplier, awarded quantity,
+// source quotation line). One RFQ item may be split across multiple suppliers,
+// so a single item can have multiple allocations summing to <= requested qty.
+// A supplier may receive multiple allocations for the same item (incremental
+// awarding — e.g. award 50 now, award the remaining 50 later).
+// See docs/analysis/quantity-based-awards.md.
+//
+// Each allocation carries its own delivery outcome lifecycle, so one RFQ item
+// split across suppliers can have several independent deliveries.
+
+enum AwardOutcomeStatus {
+  PENDING_DELIVERY
+  PARTIALLY_DELIVERED
+  DELIVERED
+  CLOSED
+}
+
+model AwardAllocation {
+  id String @id @default(cuid())
+
+  // Quantity awarded to this supplier for this item.
+  awardedQuantity  Int
+  // Unit price locked at award time (copied from the source quotation line).
+  awardedUnitPrice Decimal @db.Decimal(10, 2)
+  // Captured only when an over-award (sum of allocations > requested) is
+  // explicitly permitted by the pharmacy; null in the normal case.
+  overAwardReason  String? @db.Text
+
+  // --- Procurement outcome (per allocation) -------------------------------
+  outcomeStatus        AwardOutcomeStatus @default(PENDING_DELIVERY)
+  // Expected delivery date may be set at award time and used to judge on-time.
+  expectedDeliveryDate DateTime?
+  actualDeliveryDate   DateTime?
+  deliveredQuantity    Int?
+  // Computed on outcome recording: actual <= expected (when expected is set).
+  deliveredOnTime      Boolean?
+  outcomeNotes         String?            @db.Text
+  outcomeRecordedAt    DateTime?
+
+  // Tenant isolation: the awarding pharmacy organization.
+  organizationId String
+  organization   Organization @relation("AwardPharmacy", fields: [organizationId], references: [id], onDelete: Cascade)
+
+  // Parent RFQ + line item.
+  rfqId     String
+  rfq       Rfq     @relation(fields: [rfqId], references: [id], onDelete: Cascade)
+  rfqItemId String
+  rfqItem   RfqItem @relation(fields: [rfqItemId], references: [id], onDelete: Cascade)
+
+  // Source quotation + line the award was sourced from.
+  quotationId     String
+  quotation       Quotation     @relation(fields: [quotationId], references: [id], onDelete: Cascade)
+  quotationItemId String
+  quotationItem   QuotationItem @relation(fields: [quotationItemId], references: [id], onDelete: Cascade)
+
+  // Awarded supplier — either a platform-registered org or an external supplier.
+  supplierOrgId      String?
+  supplierOrg        Organization?     @relation("AwardSupplier", fields: [supplierOrgId], references: [id], onDelete: Cascade)
+  externalSupplierId String?
+  externalSupplier   ExternalSupplier? @relation(fields: [externalSupplierId], references: [id], onDelete: SetNull)
+
+  // Who issued the award.
+  awardedById String
+  awardedBy   User     @relation("AwardCreator", fields: [awardedById], references: [id])
+  awardedAt   DateTime @default(now())
+
+  // Metadata
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Soft delete
+  deletedAt DateTime?
+  deletedBy String?
+
+  @@index([rfqId])
+  @@index([rfqItemId])
+  @@index([supplierOrgId])
+  @@index([externalSupplierId])
+  @@index([organizationId])
+  @@index([outcomeStatus])
+  @@index([deletedAt])
+  // Multiple active allocations per (item, supplier) are allowed to support
+  // incremental awarding — e.g. award 50 now, award the remaining 50 later.
+  @@map("award_allocations")
+}

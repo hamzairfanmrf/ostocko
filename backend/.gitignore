@@ -1,0 +1,19 @@
+node_modules
+# Keep environment variables out of version control
+.env
+.env.*
+.env.local
+.env.prod
+.env.production
+.env.dev
+.env.development
+
+src/prisma/generated/
+dist
+backend.log
+backend.err
+
+coverage/
+cookies.txt
+
+uploads

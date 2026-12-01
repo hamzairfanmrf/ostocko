@@ -1,0 +1,34 @@
+meta {
+  name: List External Suppliers
+  type: http
+  seq: 3
+}
+
+get {
+  url: {{baseUrl}}/api/suppliers?type=EXTERNAL&page=1&limit=20&sortBy=name&order=asc
+  body: none
+  auth: bearer
+}
+
+params:query {
+  type: EXTERNAL
+  page: 1
+  limit: 20
+  sortBy: name
+  order: asc
+  ~search: Med
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+docs {
+  # List External Suppliers
+
+  Returns only external suppliers (manually created by the pharmacy, not registered
+  on the platform). Scoped to the pharmacy's organization.
+
+  - `search` — matches name / email / city
+  - `page`, `limit` (max 100), `sortBy` (name | email | city | country | createdAt | updatedAt), `order`
+}

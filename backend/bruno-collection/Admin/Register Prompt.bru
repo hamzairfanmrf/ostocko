@@ -1,0 +1,43 @@
+meta {
+  name: Register Prompt
+  type: http
+  seq: 15
+}
+
+post {
+  url: {{baseUrl}}/api/admin/prompts
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+body:json {
+  {
+    "name": "New Prompt Template",
+    "slug": "new-prompt-template",
+    "system_prompt": "You are a helpful assistant for {{region}}.",
+    "user_prompt": "Answer this: {{question}}",
+    "output_type": "text",
+    "temperature": 0.3,
+    "model": "openai/gpt-4o-mini",
+    "provider": "openrouter"
+  }
+}
+
+script:post-response {
+  if (res.status === 201 && res.body?.slug) {
+    bru.setVar("promptSlug", res.body.slug);
+  }
+}
+
+docs {
+  # Register Prompt Template (Platform)
+
+  Platform admins only, requires `prompts.create`.
+  Registers a new prompt template in the AI Gateway.
+  Placeholders ({{variable}}) are auto-extracted from system_prompt and user_prompt.
+  Proxied from the AI Gateway's POST /v1/prompts.
+}

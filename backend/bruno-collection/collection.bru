@@ -1,0 +1,24 @@
+headers {
+  Content-Type: application/json
+  Accept: application/json
+}
+
+docs {
+  # Pharma Platform API Collection
+
+  Multi-tenant pharmaceutical procurement platform API built with NestJS.
+
+  ## Features
+  - Custom JWT authentication (access token 15min + refresh token 7d via httpOnly cookies)
+  - Multi-tenant organization support
+  - RESTful API design
+  - Swagger documentation available at /api/docs
+
+  ## Base URL Structure
+  All endpoints: `{baseUrl}/api/{endpoint}`
+
+  ## Authentication
+  1. Call POST /api/auth/login — access_token and refresh_token are set as httpOnly cookies automatically.
+  2. For Bearer token usage: copy the accessToken from the login response and set it in the Authorization header.
+  3. Call POST /api/auth/refresh to rotate the token pair (uses the refresh_token cookie).
+}

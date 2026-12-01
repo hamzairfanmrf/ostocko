@@ -1,0 +1,22 @@
+meta {
+  name: Get My Org
+  type: http
+  seq: 1
+}
+
+get {
+  url: {{baseUrl}}/api/organizations/current
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+docs {
+  # Get My Organization
+
+  Requires `settings.read`. Returns the caller's own organization (resolved from the JWT —
+  no id needed).
+}

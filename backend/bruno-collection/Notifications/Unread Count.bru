@@ -1,0 +1,20 @@
+meta {
+  name: Unread Count
+  type: http
+  seq: 2
+}
+
+get {
+  url: {{baseUrl}}/api/notifications/unread-count
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+docs {
+  # Unread Count
+
+  Requires `notification.read`. Returns `{ unread: <number> }` for the badge.
+}

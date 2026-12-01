@@ -1,0 +1,123 @@
+// ============================================================================
+// QUOTATION MANAGEMENT
+// ============================================================================
+// Supplier quotations with versioning and per-item pricing
+// Includes partial fulfillment support and availability tracking
+
+enum QuotationStatus {
+  DRAFT
+  SUBMITTED
+  IN_REVIEW
+  APPROVED
+  REJECTED
+  CANCELLED
+}
+
+model Quotation {
+  id      String          @id @default(cuid())
+  status  QuotationStatus @default(DRAFT)
+  version Int             @default(1)
+  notes   String?         @db.Text
+
+  // Platform supplier (existing — now nullable for external supplier quotations)
+  organizationId String?
+  organization   Organization? @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  // External supplier (new)
+  externalSupplierId String?
+  externalSupplier   ExternalSupplier? @relation(fields: [externalSupplierId], references: [id], onDelete: SetNull)
+
+  // Parent RFQ
+  rfqId String
+  rfq   Rfq    @relation(fields: [rfqId], references: [id], onDelete: Cascade)
+
+  // Creator tracking (platform supplier user; null for external supplier)
+  createdById String?
+  createdBy   User?   @relation("QuotationCreator", fields: [createdById], references: [id])
+
+  // Token used by external supplier to submit via portal
+  submittedByToken String?
+
+  // Workflow timestamps
+  submittedAt DateTime?
+  reviewedAt  DateTime?
+  approvedAt  DateTime?
+  rejectedAt  DateTime?
+  cancelledAt DateTime?
+  closedAt    DateTime?
+
+  // Supplier commitments
+  deliveryDate DateTime?
+  validUntil   DateTime?
+
+  // Metadata
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Soft delete
+  deletedAt DateTime?
+  deletedBy String?
+
+  // Denormalized flag — true only for the highest version this supplier has
+  // submitted on an RFQ. Flipped to false when a revision is created so list
+  // queries can filter with a simple WHERE clause rather than a subquery.
+  isLatestVersion Boolean @default(true)
+
+  // Relations
+  items            QuotationItem[]
+  awardAllocations AwardAllocation[]
+
+  @@unique([rfqId, organizationId, externalSupplierId, version])
+  @@index([organizationId, status])
+  @@index([externalSupplierId])
+  @@index([rfqId, status])
+  @@index([rfqId, isLatestVersion])
+  @@index([deletedAt])
+  @@map("quotations")
+}
+
+model QuotationItem {
+  id String @id @default(cuid())
+
+  // Parent quotation
+  quotationId String
+  quotation   Quotation @relation(fields: [quotationId], references: [id], onDelete: Cascade)
+
+  // Parent RFQ item
+  rfqItemId String
+  rfqItem   RfqItem @relation(fields: [rfqItemId], references: [id], onDelete: Cascade)
+
+  // Pricing
+  unitPrice       Decimal  @db.Decimal(10, 2)
+  currency        String?
+  discountPercent Decimal? @db.Decimal(5, 2)
+  freeQuantity    Int?     @default(0)
+
+  availableQuantity Int?
+
+  // Product details
+  expiryDate    DateTime?
+  promoQuantity Int? // Buy X units (e.g. 10)
+  manufacturer  String?
+  leadTimeDays  Int?
+  moq           Int? // Minimum order quantity
+  notes         String?   @db.Text // Per-item notes
+
+  // Metadata
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Soft delete
+  deletedAt DateTime?
+  deletedBy String?
+
+  // Relations
+  awardAllocations   AwardAllocation[]
+  purchaseOrderItems PurchaseOrderItem[]
+
+  @@unique([quotationId, rfqItemId])
+  @@index([quotationId])
+  @@index([rfqItemId])
+  @@index([deletedAt])
+  @@map("quotation_items")
+}

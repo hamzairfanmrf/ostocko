@@ -1,0 +1,40 @@
+meta {
+  name: Get Current User
+  type: http
+  seq: 4
+}
+
+get {
+  url: {{baseUrl}}/api/auth/me
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+docs {
+  # Get Current User Profile
+
+  Returns the authenticated user's profile including organization and permissions.
+
+  ## Authentication
+  Requires a valid JWT access token in the Authorization header (or access_token cookie).
+
+  ## Example Response
+  ```json
+  {
+    "success": true,
+    "data": {
+      "id": "cm...",
+      "email": "owner@healthcare-pharmacy.com",
+      "firstName": "John",
+      "lastName": "Pharmacy",
+      "userType": "ORGANIZATION",
+      "organization": { "id": "cm...", "name": "HealthCare Pharmacy", "type": "PHARMACY" },
+      "role": { "id": "cm...", "name": "organization_admin", "scope": "ORGANIZATION" }
+    }
+  }
+  ```
+}

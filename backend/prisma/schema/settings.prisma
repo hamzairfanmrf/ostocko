@@ -1,0 +1,68 @@
+model PlatformSettings {
+  id                       String   @id @default(cuid())
+
+  // ── App Info ────────────────────────────────────────────────────────────────
+  platformName             String   @default("PharmaProc")
+  supportEmail             String   @default("support@pharmaproc.com")
+  platformUrl              String   @default("https://app.pharmaproc.com")
+  supportPhone             String?
+
+  // ── Branding & SEO ──────────────────────────────────────────────────────────
+  logoUrl                  String? // legacy — fallback for logoLightUrl
+  logoLightUrl             String? // full horizontal logo on light bg
+  logoDarkUrl              String? // full horizontal logo on dark bg (sidebar)
+  logoIconUrl              String? // square mark / icon for collapsed/mobile
+  logoIconDarkUrl          String? // optional dark variant of the mark
+  faviconUrl               String?
+  ogImageUrl               String?
+  seoTitle                 String?
+  seoDescription           String?  @db.Text
+
+  // ── Mail Delivery ───────────────────────────────────────────────────────────
+  mailFromAddress          String?
+  mailFromName             String?
+  mailReplyToAddress       String?
+  mailReplyToName          String?
+  // Custom RFC headers stored as JSON object: { "X-Custom": "value" }
+  mailHeaders              Json?    @default("{}")
+
+  // ── Access & Limits ─────────────────────────────────────────────────────────
+  allowSelfRegistration    Boolean  @default(true)
+  requireEmailVerification Boolean  @default(true)
+  maxUsersPerOrganization  Int?     @default(100)
+
+  // ── System & Security ───────────────────────────────────────────────────────
+  enableAuditLogging       Boolean  @default(true)
+  maintenanceMode          Boolean  @default(false)
+  maintenanceMessage       String?  @db.Text
+
+  // ── Billing ─────────────────────────────────────────────────────────────────
+  billingEnabled           Boolean  @default(false)
+  billingMode              String   @default("sandbox")
+  requireSubscriptionPharmacy Boolean @default(false)
+  requireSubscriptionSupplier Boolean @default(false)
+  subscriptionRequirementEffectiveAtPharmacy DateTime?
+  subscriptionRequirementEffectiveAtSupplier DateTime?
+
+  // ── Organization Verification ───────────────────────────────────────────────
+  organizationVerificationEnabled       Boolean  @default(false)
+  organizationVerificationActivationPolicy OrganizationVerificationActivationPolicy @default(IMMEDIATE)
+  organizationVerificationGracePeriodDays Int?    @default(30)
+
+  // ── Legal ───────────────────────────────────────────────────────────────────
+  privacyPolicy             String?  @db.Text
+  termsOfService            String?  @db.Text
+  privacyPolicyUpdatedAt    DateTime?
+  termsOfServiceUpdatedAt   DateTime?
+
+  // ── Social Links ────────────────────────────────────────────────────────────
+  socialLinkedinUrl         String?
+  socialTwitterUrl          String?
+  socialFacebookUrl         String?
+  socialInstagramUrl        String?
+
+  createdAt                DateTime @default(now())
+  updatedAt                DateTime @updatedAt
+
+  @@map("platform_settings")
+}

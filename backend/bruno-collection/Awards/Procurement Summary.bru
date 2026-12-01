@@ -1,0 +1,22 @@
+meta {
+  name: Procurement Summary
+  type: http
+  seq: 3
+}
+
+get {
+  url: {{baseUrl}}/api/rfqs/{{rfqId}}/procurement-summary
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+docs {
+  # Procurement Summary
+
+  PHARMACY only, requires `award.read`. Returns a per-item rollup of requested
+  vs awarded vs delivered quantities, the award state, and the outcome state for
+  each item, plus an overall `rfqOutcomeState`.
+}

@@ -1,0 +1,35 @@
+meta {
+  name: List Users
+  type: http
+  seq: 5
+}
+
+get {
+  url: {{baseUrl}}/api/admin/users?page=1&limit=20&sortBy=createdAt&order=desc
+  body: none
+  auth: bearer
+}
+
+params:query {
+  page: 1
+  limit: 20
+  sortBy: createdAt
+  order: desc
+  ~userType: ORGANIZATION
+  ~search: john
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+docs {
+  # List Users (Platform)
+
+  Platform admins only, requires `users.read`. Lists users across every organization.
+
+  Optional filters:
+  - `userType` — PLATFORM | ORGANIZATION
+  - `search` — matches name / email
+  - `page`, `limit` (max 100), `sortBy` (createdAt | updatedAt | firstName | lastName | email), `order`
+}

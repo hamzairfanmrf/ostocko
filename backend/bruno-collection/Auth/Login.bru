@@ -1,0 +1,48 @@
+meta {
+  name: Login
+  type: http
+  seq: 1
+}
+
+post {
+  url: {{baseUrl}}/api/auth/login
+  body: json
+  auth: none
+}
+
+body:json {
+  {
+    "email": "owner@healthcare-pharmacy.com",
+    "password": "Admin@12345"
+  }
+}
+
+script:post-response {
+  if (res.status === 200 && res.body.data?.user) {
+    // Copy the accessToken from response if you need Bearer header auth.
+    // Cookies (access_token, refresh_token) are set automatically by the server.
+    bru.setVar("accessToken", res.body.data.accessToken ?? "");
+  }
+}
+
+docs {
+  # Login
+
+  Sign in with email and password.
+
+  Access token and refresh token are returned as httpOnly cookies (access_token, refresh_token).
+  The response body also returns the accessToken for use as a Bearer header.
+
+  ## Rate limit
+  5 requests per minute.
+
+  ## Example Response
+  ```json
+  {
+    "success": true,
+    "data": {
+      "user": { "id": "cm...", "userType": "ORGANIZATION", "orgId": "cm...", "roleId": "cm..." }
+    }
+  }
+  ```
+}

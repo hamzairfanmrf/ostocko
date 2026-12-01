@@ -1,0 +1,30 @@
+meta {
+  name: Update Member
+  type: http
+  seq: 11
+}
+
+patch {
+  url: {{baseUrl}}/api/organizations/members/{{memberId}}
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+body:json {
+  {
+    "roleId": "{{roleId}}",
+    "isActive": true
+  }
+}
+
+docs {
+  # Update Member
+
+  Requires `users.update`. Changes a member's role and/or active status. Both fields optional.
+
+  Uses the `memberId` variable (set by **List Members**). `roleId` must be an org-scoped role.
+}

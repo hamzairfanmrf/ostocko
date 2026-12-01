@@ -1,0 +1,36 @@
+meta {
+  name: Add Product
+  type: http
+  seq: 7
+}
+
+post {
+  url: {{baseUrl}}/api/catalog-imports/{{catalogId}}/products
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+body:json {
+  {
+    "productName": "Ibuprofen 400mg",
+    "unitPrice": 8.00,
+    "unitOfMeasure": "strip",
+    "quantity": 50
+  }
+}
+
+script:post-response {
+  if (res.status === 201 && res.body.data?.id) {
+    bru.setVar("catalogProductId", res.body.data.id);
+  }
+}
+
+docs {
+  # Add Product to Catalog
+  PHARMACY only, requires `catalog.update`.
+  Manually add a product during review.
+}

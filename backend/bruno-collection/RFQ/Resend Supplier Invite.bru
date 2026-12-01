@@ -1,0 +1,29 @@
+meta {
+  name: Resend Supplier Invite
+  type: http
+  seq: 1
+}
+
+post {
+  url: {{baseUrl}}/api/rfqs/{{rfqId}}/invitations/{{invitationId}}/resend?type={{inviteType}}
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+docs {
+  # Resend Supplier Invite
+
+  Requires `rfq.update` (pharmacy only).
+
+  Re-sends the invite email to an already-invited supplier.
+  - `type=external` — rotates the portal token and re-sends the portal invitation email.
+  - `type=platform` — re-fires the in-app notification + email to that supplier org's admins.
+
+  Blocked when the invitation status is SUBMITTED or DECLINED.
+
+  Variables: `rfqId`, `invitationId`, `inviteType` (platform|external)
+}

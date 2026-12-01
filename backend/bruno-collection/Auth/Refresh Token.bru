@@ -1,0 +1,20 @@
+meta {
+  name: Refresh Token
+  type: http
+  seq: 3
+}
+
+post {
+  url: {{baseUrl}}/api/auth/refresh
+  body: none
+  auth: none
+}
+
+docs {
+  # Refresh Token
+
+  Rotates the JWT token pair. The refresh_token httpOnly cookie is read automatically by the server.
+  A new access_token and refresh_token are issued and the old refresh_token is revoked.
+
+  No request body required — the refresh_token cookie is sent automatically by the browser/Bruno.
+}

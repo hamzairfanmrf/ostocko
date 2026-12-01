@@ -1,0 +1,40 @@
+meta {
+  name: Submit Quotation
+  type: http
+  seq: 1
+}
+
+post {
+  url: {{baseUrl}}/api/quotations
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+body:json {
+  {
+    "rfqId": "{{rfqId}}",
+    "items": [
+      { "rfqItemId": "{{rfqItemId1}}", "unitPrice": 9.50 }
+    ]
+  }
+}
+
+script:post-response {
+  if (res.status === 201 && res.body.data?.id) {
+    bru.setVar("quotationId", res.body.data.id);
+  }
+}
+
+docs {
+  # Submit Quotation
+
+  SUPPLIER only, requires `quotation.create`. Creates the supplier's quotation
+  for an RFQ. If this is the first submission it becomes **version 1**; otherwise
+  a **new version** of the supplier's quotation for the RFQ is created.
+
+  Saves the new `quotationId` collection variable for the other requests.
+}

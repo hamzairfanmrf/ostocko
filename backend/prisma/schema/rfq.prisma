@@ -1,0 +1,257 @@
+// ============================================================================
+// RFQ (Request for Quotation)
+// ============================================================================
+// Pharmacy-initiated requests for quotation and their line items.
+// Suppliers are selected per RFQ; sending an RFQ materializes invitations.
+
+enum RfqStatus {
+  DRAFT
+  SENT
+  IN_REVIEW
+  CLOSED
+  CANCELLED
+}
+
+// STANDARD: full RFQ flow (deadlines, delivery dates, partial availability).
+// URGENT: emergency order — quick create, full-availability-only responses,
+// no delivery date, capped number of quotations.
+enum RfqType {
+  STANDARD
+  URGENT
+}
+
+model Rfq {
+  id                   String    @id @default(cuid())
+  // Human-facing reference, format RFQ-YYYY-NNNNN, sequential per organization.
+  rfqNumber            String
+  title                String
+  description          String?   @db.Text
+  status               RfqStatus @default(DRAFT)
+  type                 RfqType   @default(STANDARD)
+  // Deadline for suppliers to respond (RFQ expiration).
+  deadline             DateTime?
+  // Date the pharmacy needs the goods delivered by.
+  requiredDeliveryDate DateTime?
+  // URGENT only: maximum number of quotations accepted; null = unlimited.
+  maxQuotations        Int?
+
+  // Tenant isolation
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  // Creator tracking
+  createdById String
+  createdBy   User   @relation("RfqCreator", fields: [createdById], references: [id])
+
+  // Finalization tracking
+  finalizedById String?
+  finalizedBy   User?     @relation("RfqFinalizer", fields: [finalizedById], references: [id])
+  finalizedAt   DateTime?
+
+  // Selected suppliers (JSON array of org IDs). Saved while DRAFT; materialized
+  // into SupplierInvitation rows when the RFQ is sent.
+  targetSuppliers Json
+
+  // Optimization results (stored after finalization)
+  optimizationData Json?
+  selectedScenario String?
+
+  // Metadata
+  sentAt    DateTime?
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  // Soft delete
+  deletedAt DateTime?
+  deletedBy String?
+
+  // Relations
+  items               RfqItem[]
+  quotations          Quotation[]
+  invitations         SupplierInvitation[]
+  externalInvitations ExternalSupplierInvitation[]
+  awardAllocations    AwardAllocation[]
+  purchaseOrders      PurchaseOrder[]
+
+  @@unique([organizationId, rfqNumber])
+  @@index([organizationId, status])
+  @@index([organizationId, type, deletedAt])
+  @@index([createdById])
+  @@index([status, deadline])
+  @@index([deletedAt])
+  @@map("rfqs")
+}
+
+model RfqItem {
+  id              String  @id @default(cuid())
+  productName     String
+  quantity        Int
+  specifications  String? @db.Text
+  notes           String? @db.Text
+  // Optional product image (URL/path returned by the uploads module).
+  productImageUrl String?
+
+  // Parent RFQ
+  rfqId String
+  rfq   Rfq    @relation(fields: [rfqId], references: [id], onDelete: Cascade)
+
+  // Metadata
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Soft delete
+  deletedAt DateTime?
+  deletedBy String?
+
+  // Relations
+  quotationItems      QuotationItem[]
+  awardAllocations    AwardAllocation[]
+  purchaseOrderItems  PurchaseOrderItem[]
+  catalogMappingItems RfqCatalogMappingItem[]
+
+  @@index([rfqId])
+  @@index([deletedAt])
+  @@map("rfq_items")
+}
+
+// ============================================================================
+// SUPPLIER INVITATION (Platform Suppliers Only)
+// ============================================================================
+// Tracks each platform supplier invited to an RFQ and the lifecycle of their
+// participation. Per-status timestamps power supplier participation analytics.
+
+enum SupplierInvitationStatus {
+  INVITED
+  VIEWED
+  STARTED
+  SUBMITTED
+  DECLINED
+  EXPIRED
+}
+
+model SupplierInvitation {
+  id     String                   @id @default(cuid())
+  status SupplierInvitationStatus @default(INVITED)
+
+  // Parent RFQ
+  rfqId String
+  rfq   Rfq    @relation(fields: [rfqId], references: [id], onDelete: Cascade)
+
+  // Invited supplier organization (platform supplier only)
+  supplierOrgId String
+  supplierOrg   Organization @relation("SupplierInvitations", fields: [supplierOrgId], references: [id], onDelete: Cascade)
+
+  // Per-status timestamps (participation history)
+  invitedAt        DateTime  @default(now())
+  viewedAt         DateTime?
+  startedAt        DateTime?
+  submittedAt      DateTime?
+  declinedAt       DateTime?
+  expiredAt        DateTime?
+  lastInviteSentAt DateTime?
+
+  // Metadata
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([rfqId, supplierOrgId])
+  @@index([supplierOrgId, status])
+  @@index([rfqId])
+  @@map("supplier_invitations")
+}
+
+// ============================================================================
+// EXTERNAL SUPPLIER INVITATION
+// ============================================================================
+// Tracks each external (non-platform) supplier invited to an RFQ.
+// Provides secure token-based access to the external quotation portal.
+
+enum ExternalSupplierInvitationStatus {
+  INVITED
+  VIEWED
+  STARTED
+  SUBMITTED
+  DECLINED
+  EXPIRED
+}
+
+model ExternalSupplierInvitation {
+  id     String                           @id @default(cuid())
+  status ExternalSupplierInvitationStatus @default(INVITED)
+
+  // Parent RFQ
+  rfqId String
+  rfq   Rfq    @relation(fields: [rfqId], references: [id], onDelete: Cascade)
+
+  // External supplier
+  externalSupplierId String
+  externalSupplier   ExternalSupplier @relation(fields: [externalSupplierId], references: [id], onDelete: Cascade)
+
+  // Secure token for external supplier portal access (unique across all external invitations)
+  token String @unique
+
+  // Per-status timestamps (participation history)
+  invitedAt        DateTime  @default(now())
+  viewedAt         DateTime?
+  startedAt        DateTime?
+  submittedAt      DateTime?
+  declinedAt       DateTime?
+  expiredAt        DateTime?
+  lastInviteSentAt DateTime?
+
+  // Metadata
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Relations
+  catalogMappingItems RfqCatalogMappingItem[]
+
+  @@unique([rfqId, externalSupplierId])
+  @@index([externalSupplierId, status])
+  @@index([rfqId])
+  @@index([token])
+  @@map("external_supplier_invitations")
+}
+
+// ============================================================================
+// CATALOG MAPPING ITEM
+// ============================================================================
+// Maps an RFQ item to a catalog product for an external supplier's invitation.
+// Stores a snapshot of catalog data (prices, discounts, qty) at the time of
+// mapping so that the RFQ references a fixed point-in-time view — the supplier
+// can then update these values when submitting their quotation via the portal.
+
+model RfqCatalogMappingItem {
+  id String @id @default(cuid())
+
+  // Parent invitation (external supplier's RFQ participation)
+  externalInvitationId String
+  externalInvitation   ExternalSupplierInvitation @relation(fields: [externalInvitationId], references: [id], onDelete: Cascade)
+
+  // Parent RFQ item being mapped
+  rfqItemId String
+  rfqItem   RfqItem @relation(fields: [rfqItemId], references: [id])
+
+  // Source catalog product
+  catalogProductId String
+  catalogProduct   CatalogProduct @relation(fields: [catalogProductId], references: [id])
+
+  // Snapshot of catalog product data at time of mapping
+  productName     String
+  unitPrice       Decimal   @db.Decimal(10, 2)
+  currency        String?
+  discountPercent Decimal?  @db.Decimal(5, 2)
+  quantity        Int?
+  promoQuantity   Int?
+  freeQuantity    Int?
+  manufacturer    String?
+  expiryDate      DateTime?
+
+  // Metadata
+  createdAt DateTime @default(now())
+
+  @@unique([externalInvitationId, rfqItemId])
+  @@index([externalInvitationId])
+  @@index([rfqItemId])
+  @@map("rfq_catalog_mapping_items")
+}

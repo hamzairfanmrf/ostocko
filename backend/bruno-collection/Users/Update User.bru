@@ -1,0 +1,30 @@
+meta {
+  name: Update User
+  type: http
+  seq: 4
+}
+
+patch {
+  url: {{baseUrl}}/api/users/{{userId}}
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+body:json {
+  {
+    "firstName": "Updated",
+    "isActive": true
+  }
+}
+
+docs {
+  # Update User
+
+  Requires `users.update`. Updates a user in the caller's own organization. All fields optional.
+
+  Editable: `firstName`, `lastName`, `email`, `isActive`, `roleId`. Uses the `userId` variable.
+}

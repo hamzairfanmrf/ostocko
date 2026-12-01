@@ -1,0 +1,21 @@
+meta {
+  name: Get Purchase Order
+  type: http
+  seq: 2
+}
+
+get {
+  url: {{baseUrl}}/api/purchase-orders/{{purchaseOrderId}}
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+docs {
+  # Get Purchase Order
+
+  Fetch a single purchase order by ID. Requires `orders.read`.
+}

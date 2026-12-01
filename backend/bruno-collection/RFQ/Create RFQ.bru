@@ -1,0 +1,51 @@
+meta {
+  name: Create RFQ
+  type: http
+  seq: 1
+}
+
+post {
+  url: {{baseUrl}}/api/rfqs
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+body:json {
+  {
+    "title": "Monthly Medication Restock",
+    "description": "Regular monthly restock of essential medications",
+    "deadline": "2026-07-15T00:00:00.000Z",
+    "requiredDeliveryDate": "2026-07-25T00:00:00.000Z",
+    "items": [
+      { "productName": "Paracetamol 500mg", "quantity": 1000, "unit": "tablets", "specifications": "Blister pack" },
+      { "productName": "Ibuprofen 400mg", "quantity": 750, "unit": "tablets", "productImageUrl": "{{productImageUrl}}" }
+    ],
+    "supplierIds": [],
+    "status": "DRAFT"
+  }
+}
+
+script:post-response {
+  if (res.status === 201 && res.body.data?.id) {
+    bru.setVar("rfqId", res.body.data.id);
+  }
+}
+
+docs {
+  # Create RFQ
+
+  PHARMACY only, requires `rfq.create`. The `status` field decides what happens:
+
+  - **`status: "DRAFT"` (default)** — saves the RFQ. Suppliers in `supplierIds` are
+    validated and stored, but **no invitations are sent** and suppliers can't see it.
+    `supplierIds` may be empty and added later.
+  - **`status: "SENT"`** — creates and sends in one step. `supplierIds` is **required**
+    (must be ACTIVE SUPPLIER orgs); one invitation is created per supplier in a single
+    transaction. Set `supplierId1` / `supplierId2` env vars first and add them to `supplierIds`.
+
+  Saves the new `rfqId` collection variable for the other requests.
+}

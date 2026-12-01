@@ -1,0 +1,51 @@
+enum UserType {
+  PLATFORM
+  ORGANIZATION
+}
+
+enum RoleScope {
+  PLATFORM
+  ORGANIZATION
+}
+
+model Role {
+  id          String    @id @default(cuid())
+  name        String    @unique
+  scope       RoleScope
+  description String?
+
+  users           User[]
+  userInvites     UserInvite[]
+  rolePermissions RolePermission[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@map("roles")
+}
+
+model Permission {
+  id          String  @id @default(cuid())
+  key         String  @unique
+  description String?
+
+  rolePermissions RolePermission[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@map("permissions")
+}
+
+model RolePermission {
+  roleId String
+  role   Role   @relation(fields: [roleId], references: [id], onDelete: Cascade)
+
+  permissionId String
+  permission   Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+
+  @@unique([roleId, permissionId])
+  @@map("role_permissions")
+}

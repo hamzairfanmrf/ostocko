@@ -1,0 +1,22 @@
+meta {
+  name: Decline RFQ (Supplier)
+  type: http
+  seq: 11
+}
+
+post {
+  url: {{baseUrl}}/api/rfqs/{{rfqId}}/decline
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+docs {
+  # Decline RFQ Invitation (Supplier)
+
+  SUPPLIER only, requires `rfq.respond`. Marks the supplier's invitation
+  DECLINED. 404 if not invited; 409 if already declined/submitted.
+}

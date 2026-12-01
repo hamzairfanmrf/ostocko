@@ -1,0 +1,21 @@
+meta {
+  name: Remove Product
+  type: http
+  seq: 8
+}
+
+delete {
+  url: {{baseUrl}}/api/catalog-imports/{{catalogId}}/products/{{catalogProductId}}
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+docs {
+  # Remove Product from Catalog
+  PHARMACY only, requires `catalog.update`.
+  Soft-deletes a product during review.
+}

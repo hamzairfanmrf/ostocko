@@ -1,0 +1,36 @@
+meta {
+  name: Create Catalog (Text)
+  type: http
+  seq: 2
+}
+
+post {
+  url: {{baseUrl}}/api/catalog-imports
+  body: multipart-form
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+body:multipart-form {
+  sourceType: TEXT
+  rawText: Paracetamol 500mg - $5.50/box
+Amoxicillin 250mg - $12.00/box
+Supplier: ABC Pharma
+Contact: john@abcpharma.com
+  supplierName: ABC Pharma
+  supplierEmail: john@abcpharma.com
+}
+
+script:post-response {
+  if (res.status === 201 && res.body.data?.id) {
+    bru.setVar("catalogId", res.body.data.id);
+  }
+}
+
+docs {
+  # Create Catalog Import (Text)
+  Submit product list as pasted text (e.g. from WhatsApp).
+}

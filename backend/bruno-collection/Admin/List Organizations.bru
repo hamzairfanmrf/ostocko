@@ -1,0 +1,39 @@
+meta {
+  name: List Organizations
+  type: http
+  seq: 1
+}
+
+get {
+  url: {{baseUrl}}/api/admin/organizations?page=1&limit=20&sortBy=createdAt&order=desc
+  body: none
+  auth: bearer
+}
+
+params:query {
+  page: 1
+  limit: 20
+  sortBy: createdAt
+  order: desc
+  ~type: PHARMACY
+  ~status: ACTIVE
+  ~search: pharmacy
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+docs {
+  # List Organizations (Platform)
+
+  Platform admins only, requires `organizations.read`. Lists every org on the platform.
+
+  Optional filters (toggle the `~` params on in the UI):
+  - `type` — PHARMACY | SUPPLIER | DISTRIBUTOR | BUYER
+  - `status` — PENDING_APPROVAL | ACTIVE | SUSPENDED | INACTIVE
+  - `search` — matches name / email
+  - `page`, `limit` (max 100), `sortBy` (createdAt | updatedAt | name | status | type), `order` (asc | desc)
+
+  Paginated: `{ success, data: [...], meta: { page, limit, total, totalPages } }`.
+}

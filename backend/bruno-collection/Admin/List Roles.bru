@@ -1,0 +1,22 @@
+meta {
+  name: List Roles
+  type: http
+  seq: 10
+}
+
+get {
+  url: {{baseUrl}}/api/admin/roles
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+docs {
+  # List Roles (Platform)
+
+  Platform admins only, requires `roles.read`. Returns all roles (platform + organization
+  scoped) with their permissions. Use a role's id as the `roleId` variable when creating users.
+}

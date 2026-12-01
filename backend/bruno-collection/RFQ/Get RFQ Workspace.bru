@@ -1,0 +1,33 @@
+meta {
+  name: Get RFQ Workspace
+  type: http
+  seq: 12
+}
+
+get {
+  url: {{baseUrl}}/api/rfqs/{{rfqId}}/comparison
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+docs {
+  # Get Procurement Intelligence Workspace
+
+  Requires `rfq.read`.
+
+  Returns a fully normalized Procurement Intelligence Workspace including:
+  - **rfq**: Basic RFQ info (number, title, status, currency, items count, total qty)
+  - **dashboard**: KPI cards (response rate, coverage stats, quotation value ranges)
+  - **supplierOverview**: Per-supplier summary cards
+  - **comparison**: Per-item matrix with all-supplier offers + row aggregates
+  - **supplierMetrics**: Supplier performance (min/max price counts, coverage)
+  - **procurementMetrics**: Aggregate stats (quoted value, spend ranges, lead times)
+  - **insights**: Deterministic facts only (no AI/optimization)
+  - **footer**: Totals summary
+
+  Read-only. No side effects.
+}

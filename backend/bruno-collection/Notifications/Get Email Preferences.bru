@@ -1,0 +1,26 @@
+meta {
+  name: Get Email Preferences
+  type: http
+  seq: 5
+}
+
+get {
+  url: {{baseUrl}}/api/notifications/preferences
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+docs {
+  # Get Email Preferences
+
+  Requires `notification.read`. Returns the current user's per-type email
+  opt-out rows. Absence of a row for a type means emails are enabled (default).
+
+  Response shape:
+  ```json
+  { "preferences": [{ "type": "REQUEST_SENT", "enabled": true }] }
+  ```
+}

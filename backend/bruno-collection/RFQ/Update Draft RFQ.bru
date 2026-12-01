@@ -1,0 +1,34 @@
+meta {
+  name: Update Draft RFQ
+  type: http
+  seq: 5
+}
+
+patch {
+  url: {{baseUrl}}/api/rfqs/{{rfqId}}
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+body:json {
+  {
+    "title": "Monthly Medication Restock (revised)",
+    "requiredDeliveryDate": "2026-08-01T00:00:00.000Z",
+    "supplierIds": ["{{supplierId1}}", "{{supplierId2}}"],
+    "items": [
+      { "productName": "Paracetamol 500mg", "quantity": 1200, "unit": "tablets" }
+    ]
+  }
+}
+
+docs {
+  # Update Draft RFQ
+
+  PHARMACY only, requires `rfq.update`. Editable only while **DRAFT** (otherwise
+  400). Any field may be updated; `supplierIds` replaces the saved selection and
+  `items` replaces the full item set. Suppliers are validated when provided.
+}

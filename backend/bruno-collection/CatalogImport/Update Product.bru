@@ -1,0 +1,31 @@
+meta {
+  name: Update Product
+  type: http
+  seq: 6
+}
+
+patch {
+  url: {{baseUrl}}/api/catalog-imports/{{catalogId}}/products/{{catalogProductId}}
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+body:json {
+  {
+    "productName": "Paracetamol 500mg Tablet",
+    "unitPrice": 5.75,
+    "discountPercent": 10,
+    "quantity": 100,
+    "unitOfMeasure": "strip"
+  }
+}
+
+docs {
+  # Update Catalog Product
+  PHARMACY only, requires `catalog.update`.
+  Edit a product during review. Only works while status is REVIEW_REQUIRED.
+}

@@ -1,0 +1,105 @@
+// ============================================================================
+// NOTIFICATIONS
+// ============================================================================
+// In-app and email notifications
+// Includes read status and delivery tracking
+
+enum NotificationType {
+  // Account & organization lifecycle events
+  ACCOUNT_CREATED
+  EMAIL_VERIFIED
+  USER_INVITED
+  ORG_APPROVED
+  ORG_SUSPENDED
+  PROFILE_COMPLETED
+  // Phase 2.3 procurement notification events
+  REQUEST_SENT
+  QUOTATION_RECEIVED
+  QUOTATION_UPDATED
+  REQUEST_FINALIZED
+  SUPPLIER_DECLINED
+  SUPPLIER_AWARDED
+  PROCUREMENT_CLOSED
+  RFQ_EXPIRING
+  // Catalog import events
+  CATALOG_PROCESSED
+  CATALOG_FAILED
+  CATALOG_CONFIRMED
+  // Organization verification events
+  VERIFICATION_SUBMITTED
+  VERIFICATION_ACTION_REQUIRED
+  ORGANIZATION_VERIFIED
+  ORGANIZATION_SUSPENDED
+  VERIFICATION_DEADLINE_APPROACHING
+  VERIFICATION_DEADLINE_EXPIRED
+  // Subscription / billing events
+  SUBSCRIPTION_ACTIVATED
+  SUBSCRIPTION_RENEWED
+  SUBSCRIPTION_PLAN_CHANGED
+  SUBSCRIPTION_PAUSED
+  SUBSCRIPTION_RESUMED
+  SUBSCRIPTION_CANCELED
+  SUBSCRIPTION_EXPIRING
+  SUBSCRIPTION_EXPIRED
+  SUBSCRIPTION_PAST_DUE
+  SUBSCRIPTION_RECOVERED
+  SUBSCRIPTION_TRIAL_ENDED
+}
+
+enum NotificationChannel {
+  IN_APP
+  EMAIL
+  BOTH
+}
+
+model Notification {
+  id      String              @id @default(cuid())
+  type    NotificationType
+  channel NotificationChannel @default(BOTH)
+  title   String
+  message String              @db.Text
+  data    Json? // Additional context data
+
+  // Tenant isolation
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  // User targeting
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  // Status
+  isRead      Boolean   @default(false)
+  readAt      DateTime?
+  emailSent   Boolean   @default(false)
+  emailSentAt DateTime?
+
+  // Metadata
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([userId, isRead])
+  @@index([organizationId, createdAt])
+  @@index([type])
+  @@map("notifications")
+}
+
+/**
+ * Per-user email opt-out for a notification type. Absence of a row means the
+ * default (emails enabled). When a user disables a type, the dispatcher routes
+ * that event to IN_APP only for that user, so the aggregated email picker
+ * (which only selects EMAIL/BOTH rows) naturally skips them too.
+ */
+model UserEmailPreference {
+  id        String           @id @default(cuid())
+  userId    String
+  user      User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type      NotificationType
+  enabled   Boolean          @default(true)
+  createdAt DateTime         @default(now())
+  updatedAt DateTime         @updatedAt
+
+  @@unique([userId, type])
+  @@index([userId])
+  @@map("user_email_preferences")
+}

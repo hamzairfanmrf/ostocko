@@ -1,0 +1,24 @@
+meta {
+  name: Resend Invite
+  type: http
+  seq: 9
+}
+
+post {
+  url: {{baseUrl}}/api/organizations/invites/{{inviteId}}/resend
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+docs {
+  # Resend Invite
+
+  Requires `users.create`. Re-sends the invitation email and issues a fresh token for a
+  still-pending invite.
+
+  Uses the `inviteId` variable.
+}

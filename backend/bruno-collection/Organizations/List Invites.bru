@@ -1,0 +1,32 @@
+meta {
+  name: List Invites
+  type: http
+  seq: 7
+}
+
+get {
+  url: {{baseUrl}}/api/organizations/invites?page=1&limit=20&sortBy=createdAt&order=desc
+  body: none
+  auth: bearer
+}
+
+params:query {
+  page: 1
+  limit: 20
+  sortBy: createdAt
+  order: desc
+  ~search: teammate
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+docs {
+  # List Pending Invites
+
+  Requires `users.read`. Lists the caller org's pending (not yet accepted) invitations.
+
+  - `search` — matches invited email
+  - `page`, `limit` (max 100), `sortBy` (createdAt | updatedAt | email), `order`
+}

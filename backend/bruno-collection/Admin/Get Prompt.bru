@@ -1,0 +1,27 @@
+meta {
+  name: Get Prompt
+  type: http
+  seq: 14
+}
+
+get {
+  url: {{baseUrl}}/api/admin/prompts/{{promptSlug}}
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+params:query {
+  ~slug: pharma-catalog-classifier
+}
+
+docs {
+  # Get Prompt Template (Platform)
+
+  Platform admins only, requires `prompts.read`.
+  Gets a single prompt template by slug.
+  Proxied from the AI Gateway's GET /v1/prompts/{slug}.
+}

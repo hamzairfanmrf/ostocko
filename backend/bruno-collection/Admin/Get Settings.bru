@@ -1,0 +1,22 @@
+meta {
+  name: Get Settings
+  type: http
+  seq: 11
+}
+
+get {
+  url: {{baseUrl}}/api/admin/settings
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+docs {
+  # Get Platform Settings
+
+  Platform admins only, requires `settings.read`. Returns the single platform settings record
+  (name, support email, MFA / self-registration / email-verification / audit-logging toggles).
+}

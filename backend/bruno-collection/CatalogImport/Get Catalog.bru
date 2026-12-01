@@ -1,0 +1,21 @@
+meta {
+  name: Get Catalog
+  type: http
+  seq: 4
+}
+
+get {
+  url: {{baseUrl}}/api/catalog-imports/{{catalogId}}
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+docs {
+  # Get Catalog Import
+  PHARMACY only, requires `catalog.read`.
+  Returns catalog details including extracted products and linked supplier.
+}
