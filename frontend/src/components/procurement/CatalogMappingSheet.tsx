@@ -308,7 +308,7 @@ function ProductMappingStep({ t, rfqItems, selectedCatalogIds, mappings, onChang
         catalogId: product.catalogId,
         rfqItemName: rfqItem.productName,
         catalogProductName: product.productName,
-        unitPrice: product.unitPrice,
+        unitPrice: product.unitPrice ?? 0,
         discountPercent: product.discountPercent,
         quantity: product.quantity,
         promoQuantity: product.promoQuantity,

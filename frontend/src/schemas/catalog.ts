@@ -11,10 +11,25 @@ export const addCatalogProductSchema = z.object({
   description: z.string().max(2000).optional().or(z.literal('')),
   imageUrl: z.string().max(2048).optional().or(z.literal('')),
   catalogId: z.string().optional().or(z.literal('')),
-  unitPrice: z.coerce
-    .number({ error: 'Unit price is required' })
-    .min(0.01, 'Unit price must be at least 0.01')
-    .max(MAX_PRICE, `Unit price cannot exceed ${MAX_PRICE.toLocaleString()}`),
+  // Optional: wholesaler listings often give only the UG rate.
+  unitPrice: z
+    .union([
+      z.literal(''),
+      z.coerce
+        .number({ error: 'Unit price must be a number' })
+        .min(0.01, 'Unit price must be at least 0.01')
+        .max(MAX_PRICE, `Unit price cannot exceed ${MAX_PRICE.toLocaleString()}`),
+    ])
+    .optional(),
+  ugPercent: z
+    .union([
+      z.literal(''),
+      z.coerce
+        .number({ error: 'UG must be a number' })
+        .min(0, 'UG cannot be negative')
+        .max(1000, 'UG cannot exceed 1000%'),
+    ])
+    .optional(),
   discountPercent: z.coerce
     .number()
     .min(0, 'Discount cannot be negative')
@@ -57,7 +72,8 @@ export interface AddCatalogProductInput {
   description?: string;
   imageUrl?: string;
   catalogId?: string;
-  unitPrice: number;
+  unitPrice?: number;
+  ugPercent?: number;
   discountPercent?: number;
   quantity?: number;
   promoQuantity?: number;

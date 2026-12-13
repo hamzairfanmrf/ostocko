@@ -1,5 +1,6 @@
 'use client';
 
+import { useTranslations } from 'next-intl';
 import { useEffect, useMemo } from 'react';
 import { X } from 'lucide-react';
 import { useForm, useWatch } from 'react-hook-form';
@@ -26,6 +27,7 @@ interface AddProductSheetProps {
 }
 
 export function AddProductSheet({ catalogId, product, isOpen, onClose }: AddProductSheetProps) {
+  const t = useTranslations('catalogImports');
   const isEdit = !!product;
   const { mutate: addProduct, isPending: isAddPending } = useAddCatalogProduct(catalogId);
   const { mutate: updateProduct, isPending: isUpdatePending } = useUpdateCatalogProduct(catalogId);
@@ -60,7 +62,8 @@ export function AddProductSheet({ catalogId, product, isOpen, onClose }: AddProd
       setValue('description', (product as { description?: string | null }).description ?? '');
       setValue('imageUrl', (product as { imageUrl?: string | null }).imageUrl ?? '');
       setValue('catalogId', product.catalogId ?? '');
-      setValue('unitPrice', product.unitPrice);
+      setValue('unitPrice', (product.unitPrice ?? '') as never);
+      setValue('ugPercent', (product.ugPercent ?? '') as never);
       setValue('discountPercent', product.discountPercent ?? undefined);
       setValue('quantity', product.quantity ?? undefined);
       setValue('promoQuantity', product.promoQuantity ?? undefined);
@@ -86,6 +89,7 @@ export function AddProductSheet({ catalogId, product, isOpen, onClose }: AddProd
     // For add, backend catalogId comes from URL param; don't send redundant catalogId unless moving
     if (!isEdit) delete cleaned.catalogId;
     if (cleaned.unitPrice === '') delete cleaned.unitPrice;
+    if (cleaned.ugPercent === '' || cleaned.ugPercent == null) delete cleaned.ugPercent;
     if (cleaned.discountPercent === '') delete cleaned.discountPercent;
     if (cleaned.quantity === '') delete cleaned.quantity;
     if (cleaned.promoQuantity === '') delete cleaned.promoQuantity;
@@ -187,6 +191,18 @@ export function AddProductSheet({ catalogId, product, isOpen, onClose }: AddProd
                 error={errors.freeQuantity?.message}
                 {...register('freeQuantity')}
               />
+            </div>
+
+            <div className="flex flex-col gap-1.5">
+              <FormInput
+                label={t('ugLabel')}
+                type="number"
+                step="0.01"
+                placeholder="0"
+                error={errors.ugPercent?.message as string | undefined}
+                {...register('ugPercent')}
+              />
+              <p className="text-xs text-muted-foreground">{t('ugHint')}</p>
             </div>
 
             {isEdit && (

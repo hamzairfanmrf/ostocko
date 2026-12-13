@@ -36,6 +36,7 @@ import type { MulterFile } from '@/modules/uploads/storage/storage.interface';
 import type { PaginatedResult } from '@/common/types/paginated-response.type';
 
 const MAX_FILE_SIZE = 10 * 1024 * 1024;
+const MAX_FILES = 20;
 
 @ApiTags('catalog-imports')
 @Controller('catalog-imports')
@@ -50,7 +51,10 @@ export class CatalogImportController {
   @RequirePermission('catalog.create')
   @RequireFeature('catalog_import')
   @UseInterceptors(
-    FilesInterceptor('file', 3, { limits: { fileSize: MAX_FILE_SIZE } }),
+    // A supplier often sends a listing as a batch of screenshots.
+    FilesInterceptor('file', MAX_FILES, {
+      limits: { fileSize: MAX_FILE_SIZE },
+    }),
   )
   @ApiConsumes('multipart/form-data')
   @ApiOperation({
@@ -62,6 +66,15 @@ export class CatalogImportController {
     @UploadedFiles() files?: MulterFile[],
   ): Promise<CatalogResponseDto> {
     return this.catalogService.create(user, dto, files);
+  }
+
+  @Get('capabilities')
+  @RequirePermission('catalog.read')
+  @ApiOperation({
+    summary: 'Which kinds of listing can be imported right now',
+  })
+  capabilities() {
+    return this.catalogService.capabilities();
   }
 
   @Get()

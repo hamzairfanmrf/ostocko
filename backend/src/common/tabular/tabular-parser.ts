@@ -144,6 +144,9 @@ const HEADER_SYNONYMS: Record<TabularColumn, string[]> = {
   name: [
     'designation',
     'produit',
+    'produits',
+    'products',
+    'articles',
     'product',
     'product name',
     'article',
@@ -225,7 +228,17 @@ const HEADER_SYNONYMS: Record<TabularColumn, string[]> = {
     'تاريخ الانتهاء',
     'الصلاحية',
   ],
-  discount: ['remise', 'remise %', 'discount', 'discount %', 'rabais', 'تخفيض'],
+  discount: [
+    'remise',
+    'remise %',
+    'rm',
+    'rm%',
+    'rm %',
+    'discount',
+    'discount %',
+    'rabais',
+    'تخفيض',
+  ],
   freeUnits: [
     'ug',
     'u g',

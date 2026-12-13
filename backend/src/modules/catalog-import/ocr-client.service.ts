@@ -60,7 +60,7 @@ export class OcrClientService {
     if (!this.isConfigured()) {
       raise('OCR_SERVICE_ERROR', {
         message:
-          'File import is not available: the OCR service is not configured.',
+          'Pictures and scanned PDFs cannot be read on this platform yet. PDF stock lists, Excel/CSV files and pasted WhatsApp text work.',
         details: { reason: 'not_configured' },
       });
     }

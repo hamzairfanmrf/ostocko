@@ -86,6 +86,16 @@ export class UpdateCatalogProductDto {
   @ApiPropertyOptional()
   freeQuantity?: number;
 
+  @ApiPropertyOptional({
+    description:
+      'UG — free units per 100 paid (50 = buy 10, get 5 free). Sets the equivalent discount when no discount is given.',
+  })
+  @IsOptional()
+  @IsNumber({}, { message: 'UG must be a number' })
+  @Min(0, { message: 'UG cannot be negative' })
+  @Max(1000, { message: 'UG cannot exceed 1000%' })
+  ugPercent?: number;
+
   @IsOptional()
   @IsString()
   @MaxLength(500)

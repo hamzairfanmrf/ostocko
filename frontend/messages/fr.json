@@ -1921,8 +1921,8 @@
     "catalogNamePlaceholder": "p. ex. Catalogue-Jan-2026",
     "uploadFiles": "Télécharger des fichiers",
     "dropOrClick": "Déposez les fichiers ici ou cliquez pour télécharger",
-    "filesSelected": "{count}/3 fichiers sélectionnés",
-    "supportedFormats": "Accepté : Images, PDF, CSV, Excel. Max 25 Mo par fichier.",
+    "filesSelected": "{count}/20 fichiers sélectionnés",
+    "supportedFormats": "Captures d'écran et photos (JPG, PNG), PDF, CSV, Excel — jusqu'à 20 fichiers, 10 Mo chacun",
     "maxFilesError": "Maximum {count} fichiers autorisés",
     "fileSizeError": "\"{name}\" dépasse la limite de 25 Mo",
     "fileTooLarge": "{count} fichier(s) trop volumineux (max 10 Mo)",
@@ -2047,7 +2047,13 @@
     "columnProductName": "Nom du produit",
     "columnUnitPrice": "Prix unitaire",
     "columnManufacturer": "Fabricant",
-    "columnQuantity": "Qté"
+    "columnQuantity": "Qté",
+    "columnUg": "UG",
+    "columnExpiry": "Péremption",
+    "ugLabel": "UG % (unités gratuites)",
+    "ugHint": "Unités gratuites pour 100 payées : 50 signifie 10 achetées, 5 offertes. La remise équivalente est calculée automatiquement.",
+    "picturesUnavailable": "Les images et les PDF scannés ne peuvent pas encore être lus sur cette plateforme. Les listes de stock PDF, Excel/CSV et le texte WhatsApp collé fonctionnent.",
+    "textHint": "Collez le message WhatsApp tel quel, un produit par ligne — par exemple « Zostine 20…….90% ». Le pourcentage est lu comme le taux d'UG."
   },
   "optimization": {
     "title": "Optimisation",

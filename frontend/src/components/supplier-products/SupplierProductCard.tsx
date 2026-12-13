@@ -31,6 +31,11 @@ export function SupplierProductCard({ product, selected, onToggle, selectable, o
   if (onEdit) items.push({ label: 'Edit', onClick: () => onEdit(product) });
   if (onDelete) items.push({ label: 'Delete', onClick: () => onDelete(product), destructive: true });
 
+  // Wholesaler listings: the UG rate (free units) and expiry are what matter.
+  const ugRaw = (product as unknown as { ugPercent?: number | string | null }).ugPercent;
+  const ugPercent = ugRaw != null ? Number(ugRaw) : null;
+  const expiry = (product as unknown as { expiryDate?: string | null }).expiryDate ?? null;
+
   return (
     <div
       {...(hasMenu ? triggerProps : {})}
@@ -95,6 +100,11 @@ export function SupplierProductCard({ product, selected, onToggle, selectable, o
                 />
               )}
             </span>
+            {ugPercent != null && (
+              <span className="text-xs font-semibold px-1.5 py-0.5 rounded bg-primary/10 text-primary whitespace-nowrap" title="Unités gratuites">
+                UG {ugPercent}%
+              </span>
+            )}
             {(product as unknown as { discountPercent?: number | null }).discountPercent != null &&
               (product as unknown as { discountPercent: number }).discountPercent > 0 && (
                 <span className="text-xs font-medium px-1.5 py-0.5 rounded bg-success/10 text-success">
@@ -102,8 +112,12 @@ export function SupplierProductCard({ product, selected, onToggle, selectable, o
                 </span>
               )}
           </div>
-          <span className="text-xs text-muted-foreground">
-            {(product as unknown as { quantity?: number | null }).quantity != null ? `${(product as unknown as { quantity: number }).quantity} units` : '—'}
+          <span className="text-xs text-muted-foreground whitespace-nowrap">
+            {(product as unknown as { quantity?: number | null }).quantity != null
+              ? `${(product as unknown as { quantity: number }).quantity} units`
+              : expiry
+                ? `Exp. ${expiry.slice(5, 7)}/${expiry.slice(0, 4)}`
+                : '—'}
           </span>
         </div>
         {(product as unknown as { description?: string | null }).description && (

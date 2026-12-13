@@ -16,7 +16,7 @@ import { FormTextarea } from '@/components/shared/FormTextarea';
 import { PhoneInput } from '@/components/shared/PhoneInput';
 import { GeoFields } from '@/components/shared';
 import type { Supplier } from '@/hooks/useSuppliers';
-import { useCreateCatalogImport } from '@/hooks/useCatalogImports';
+import { useCreateCatalogImport, useCatalogCapabilities } from '@/hooks/useCatalogImports';
 import { api } from '@/lib/api';
 import { queryKeys } from '@/lib/query-keys';
 import { createExternalSupplierSchema, type CreateExternalSupplierInput } from '@/schemas/supplier';
@@ -28,7 +28,7 @@ interface SupplierPage {
 }
 
 const MAX_FILE_SIZE = 25 * 1024 * 1024;
-const MAX_FILES = 3;
+const MAX_FILES = 20;
 const PAGE_SIZE = 20;
 const DEBOUNCE_MS = 300;
 const ACCEPTED_EXTENSIONS = '.jpg,.jpeg,.png,.gif,.webp,.tiff,.bmp,.pdf,.csv,.xls,.xlsx';
@@ -256,6 +256,7 @@ function SupplierPicker({ selected, onSelect, error, isOpen, defaultOpen, t }: S
 export function ImportCatalogSheet({ isOpen, onClose }: ImportCatalogSheetProps) {
   const tCommon = useTranslations('common');
   const t = useTranslations('catalogImports');
+  const { data: capabilities } = useCatalogCapabilities();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const queryClient = useQueryClient();
 
@@ -518,6 +519,9 @@ export function ImportCatalogSheet({ isOpen, onClose }: ImportCatalogSheetProps)
                       <p className="text-sm text-foreground font-medium mb-1">{t('dropOrClick')}</p>
                       <p className="text-xs text-muted-foreground">{t('filesSelected', { count: selectedFiles.length })}</p>
                       <p className="text-xs text-muted-foreground mt-2">{t('supportedFormats')}</p>
+                      {capabilities && !capabilities.pictures && (
+                        <p className="text-xs text-warning mt-2">{t('picturesUnavailable')}</p>
+                      )}
                     </div>
                     <input
                       ref={fileInputRef}
@@ -567,6 +571,7 @@ export function ImportCatalogSheet({ isOpen, onClose }: ImportCatalogSheetProps)
                       rows={8}
                       error={errors.text}
                     />
+                    <p className="text-xs text-muted-foreground mt-1.5">{t('textHint')}</p>
                   </>
                 )}
               </div>

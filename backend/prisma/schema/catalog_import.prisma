@@ -107,6 +107,9 @@ model CatalogProduct {
   quantity        Int? // How many units offered at this price
   promoQuantity   Int? // Buy X units (e.g. 10)
   freeQuantity    Int? // Get Y units free (e.g. 5)
+  // "UG" — unités gratuites: free units per 100 paid, as wholesalers quote
+  // it (50 = buy 10, get 5 free). discountPercent holds its equivalent.
+  ugPercent       Decimal? @db.Decimal(6, 2)
   manufacturer    String?
   expiryDate      DateTime?
   pageNumber      Int? // Page number from OCR (null for text imports)

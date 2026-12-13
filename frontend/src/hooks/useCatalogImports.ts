@@ -35,11 +35,13 @@ export interface CatalogProduct {
   productName: string;
   description?: string | null;
   imageUrl?: string | null;
-  unitPrice: number;
+  unitPrice: number | null;
   discountPercent: number | null;
   quantity: number | null;
   promoQuantity: number | null;
   freeQuantity: number | null;
+  /** UG — free units per 100 paid. */
+  ugPercent?: number | null;
   manufacturer: string | null;
   expiryDate: string | null;
   currency?: string | null;
@@ -337,5 +339,22 @@ export function useDeleteCatalogProduct(catalogId: string | undefined) {
     onError: (error: Error) => {
       toast.error(error.message);
     },
+  });
+}
+
+export interface CatalogCapabilities {
+  pastedText: boolean;
+  spreadsheets: boolean;
+  textPdf: boolean;
+  pictures: boolean;
+  scannedPdf: boolean;
+}
+
+/** Which kinds of listing this installation can read (pictures need an AI reader). */
+export function useCatalogCapabilities() {
+  return useQuery({
+    queryKey: ['catalogImports', 'capabilities'] as const,
+    queryFn: async () => (await api.get<CatalogCapabilities>('/api/catalog-imports/capabilities')).data,
+    staleTime: 5 * 60 * 1000,
   });
 }

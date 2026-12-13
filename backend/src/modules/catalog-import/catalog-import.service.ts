@@ -7,6 +7,14 @@ import {
   tableToText,
   type ParsedTable,
 } from '@/common/tabular/tabular-parser';
+import {
+  looksLikeListing,
+  parseListingPages,
+  parseListingText,
+  ugToDiscount,
+  type ListingLine,
+} from '@/common/listing/supplier-listing';
+import { extractPdfPages, isPdfFile } from '@/common/pdf/pdf-pages';
 import { createHash } from 'node:crypto';
 import {
   ActivityAction,
@@ -28,6 +36,7 @@ import { NotificationService } from '@/modules/notification/notification.service
 import { ActivityService } from '@/modules/activity/activity.service';
 import { UploadsService } from '@/modules/uploads/uploads.service';
 import { OcrClientService } from './ocr-client.service';
+import { VisionReaderService } from './vision-reader.service';
 import { AiClientService, type ExtractedProduct } from './ai-client.service';
 import type { OcrWebhookPayload } from './ocr-client.service';
 import type { AuthenticatedUser } from '@/common/types/authenticated-user.type';
@@ -113,6 +122,7 @@ export class CatalogImportService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly ocrClient: OcrClientService,
+    private readonly vision: VisionReaderService,
     private readonly aiClient: AiClientService,
     private readonly notifications: NotificationService,
     private readonly activities: ActivityService,
@@ -196,6 +206,11 @@ export class CatalogImportService {
       },
     });
 
+    const pdfListing =
+      dto.sourceType === CatalogSourceType.FILE
+        ? await this.readPdfListing(files ?? [])
+        : null;
+
     if (dto.sourceType === CatalogSourceType.TEXT) {
       this.processTextCatalog(catalog.id, dto.rawText ?? '').catch((err) =>
         this.logger.error(
@@ -212,6 +227,26 @@ export class CatalogImportService {
       this.processSpreadsheetCatalog(catalog.id, files[0]).catch((err) =>
         this.logger.error(
           `Background spreadsheet processing failed for catalog ${catalog.id}`,
+          err,
+        ),
+      );
+    } else if (pdfListing) {
+      // A PDF with real text (most wholesaler stock lists): read directly.
+      this.processTextCatalog(catalog.id, '', pdfListing).catch((err) =>
+        this.logger.error(
+          `Background PDF processing failed for catalog ${catalog.id}`,
+          err,
+        ),
+      );
+    } else if (
+      this.vision.isConfigured() &&
+      files?.length &&
+      files.every((f) => VisionReaderService.supports(f))
+    ) {
+      // Screenshots, photos and scanned PDFs: read by the vision model.
+      this.processVisionCatalog(catalog.id, files).catch((err) =>
+        this.logger.error(
+          `Background picture processing failed for catalog ${catalog.id}`,
           err,
         ),
       );
@@ -278,6 +313,104 @@ export class CatalogImportService {
     return this.findById(pharmacyId, catalog.id);
   }
 
+  /**
+   * Pasted WhatsApp-style listings ("Zostine 20…….90%") are read without AI.
+   * Returns null for anything else, which then goes to the AI extractor.
+   */
+  private readListingText(
+    catalogId: string,
+    rawText: string,
+  ): ExtractedProduct[] | null {
+    const result = parseListingText(rawText);
+    if (!looksLikeListing(rawText, result)) return null;
+    this.logger.log(
+      `Text catalog ${catalogId}: ${result.lines.length} listing lines read directly (${result.skipped.length} skipped)`,
+    );
+    return result.lines.map(listingLineToProduct);
+  }
+
+  /**
+   * PDFs that carry real text and a recognisable table (PRODUIT / PPA / RM% /
+   * Exp. / UG…) — read without OCR or AI. Null when the PDF is a scan or has
+   * no such table.
+   */
+  private async readPdfListing(
+    files: MulterFile[],
+  ): Promise<ExtractedProduct[] | null> {
+    const pdfs = files.filter(
+      (f) => f.buffer?.length && isPdfFile(f.originalname, f.mimetype),
+    );
+    if (pdfs.length === 0 || pdfs.length !== files.length) return null;
+    const products: ExtractedProduct[] = [];
+    for (const file of pdfs) {
+      const pdf = await extractPdfPages(file.buffer).catch(() => null);
+      if (!pdf || pdf.charCount < 40) return null;
+      const { lines } = parseListingPages(pdf.pages);
+      if (lines.length === 0) return null;
+      products.push(...lines.map(listingLineToProduct));
+    }
+    this.logger.log(
+      `PDF catalog: ${products.length} lines read from the text layer (no OCR/AI)`,
+    );
+    return products;
+  }
+
+  /** What can be imported on this installation, so the UI can say so up front. */
+  capabilities() {
+    const pictures =
+      this.vision.isConfigured() || this.ocrClient.isConfigured();
+    return {
+      pastedText: true,
+      spreadsheets: true,
+      // PDFs exported by software carry real text and need no AI.
+      textPdf: true,
+      pictures,
+      scannedPdf: pictures,
+    };
+  }
+
+  /** Pictures / scans → products via the vision reader, then the usual review. */
+  private async processVisionCatalog(
+    catalogId: string,
+    files: MulterFile[],
+  ): Promise<void> {
+    await this.prisma.catalog.update({
+      where: { id: catalogId },
+      data: { status: CatalogStatus.CLASSIFYING },
+    });
+    let products: ExtractedProduct[];
+    try {
+      products = await this.vision.readListings(files);
+    } catch (err) {
+      const msg = formatCatalogError(err, 'The pictures could not be read');
+      this.logger.error(`Vision catalog ${catalogId} failed: ${msg}`);
+      const catalog = await this.prisma.catalog.update({
+        where: { id: catalogId },
+        data: {
+          status: CatalogStatus.FAILED,
+          processedAt: new Date(),
+          errorMessage: msg,
+        },
+        select: { pharmacyId: true, name: true },
+      });
+      await this.activities.record({
+        category: ActivityCategory.CATALOG,
+        action: ActivityAction.FAILED,
+        title: `Catalog import failed: ${catalog.name}`,
+        message: msg,
+        organizationId: catalog.pharmacyId,
+        data: { catalogId, catalogName: catalog.name },
+        entityType: 'catalog',
+        entityId: catalogId,
+      });
+      return;
+    }
+    // The same product can appear on two screenshots: keep the last reading.
+    const byName = new Map<string, ExtractedProduct>();
+    for (const p of products) byName.set(p.productName.toLowerCase(), p);
+    await this.processTextCatalog(catalogId, '', [...byName.values()]);
+  }
+
   private async processSpreadsheetCatalog(
     catalogId: string,
     file: MulterFile,
@@ -307,7 +440,9 @@ export class CatalogImportService {
       discountPercent: l.discountPercent,
       quantity: l.quantity,
       promoQuantity: null,
-      freeQuantity: l.freeUnits,
+      freeQuantity: null,
+      // A "UG" column in a wholesaler price list is a percentage.
+      ugPercent: l.freeUnits,
       manufacturer: l.manufacturer,
       expiryDate: l.expiryDate,
     }));
@@ -378,7 +513,9 @@ export class CatalogImportService {
 
     try {
       const products =
-        preExtracted ?? (await this.aiClient.extractProductsFromText(rawText));
+        preExtracted ??
+        this.readListingText(catalogId, rawText) ??
+        (await this.aiClient.extractProductsFromText(rawText));
 
       const catalog = await this.prisma.catalog.findUniqueOrThrow({
         where: { id: catalogId },
@@ -433,10 +570,11 @@ export class CatalogImportService {
           description: (p as any).description ?? null,
           unitPrice: p.unitPrice,
           currency: p.currency ?? fallbackCurrency,
-          discountPercent: p.discountPercent,
+          discountPercent: effectiveDiscount(p),
           quantity: p.quantity,
           promoQuantity: p.promoQuantity,
           freeQuantity: p.freeQuantity,
+          ugPercent: p.ugPercent ?? null,
           manufacturer: p.manufacturer,
           expiryDate: p.expiryDate ? new Date(p.expiryDate) : null,
         })),
@@ -751,6 +889,13 @@ export class CatalogImportService {
         ...(dto.freeQuantity !== undefined && {
           freeQuantity: dto.freeQuantity,
         }),
+        ...(dto.ugPercent !== undefined && {
+          ugPercent: dto.ugPercent,
+          // A UG rate implies its discount unless one is given explicitly.
+          ...(dto.discountPercent === undefined && {
+            discountPercent: ugToDiscount(dto.ugPercent),
+          }),
+        }),
         ...(dto.manufacturer !== undefined && {
           manufacturer: dto.manufacturer,
         }),
@@ -777,12 +922,13 @@ export class CatalogImportService {
         productName: dto.productName,
         description: dto.description ?? null,
         imageUrl: (dto as any).imageUrl ?? null,
-        unitPrice: dto.unitPrice,
+        unitPrice: dto.unitPrice ?? null,
         currency: dto.currency ?? null,
-        discountPercent: dto.discountPercent ?? null,
+        discountPercent: effectiveDiscount(dto),
         quantity: dto.quantity ?? null,
         promoQuantity: dto.promoQuantity ?? null,
         freeQuantity: dto.freeQuantity ?? null,
+        ugPercent: dto.ugPercent ?? null,
         manufacturer: dto.manufacturer ?? null,
         expiryDate: dto.expiryDate ? new Date(dto.expiryDate) : null,
       },
@@ -1068,10 +1214,11 @@ export class CatalogImportService {
               description: (p as any).description ?? null,
               unitPrice: p.unitPrice,
               currency: p.currency ?? fallbackCurrency,
-              discountPercent: p.discountPercent,
+              discountPercent: effectiveDiscount(p),
               quantity: p.quantity,
               promoQuantity: p.promoQuantity,
               freeQuantity: p.freeQuantity,
+              ugPercent: p.ugPercent ?? null,
               manufacturer: p.manufacturer,
               expiryDate: p.expiryDate ? new Date(p.expiryDate) : null,
             })),
@@ -1296,10 +1443,11 @@ export class CatalogImportService {
           description: (p as any).description ?? null,
           unitPrice: p.unitPrice,
           currency: p.currency ?? fallbackCurrency,
-          discountPercent: p.discountPercent,
+          discountPercent: effectiveDiscount(p),
           quantity: p.quantity,
           promoQuantity: p.promoQuantity,
           freeQuantity: p.freeQuantity,
+          ugPercent: p.ugPercent ?? null,
           manufacturer: p.manufacturer,
           expiryDate: p.expiryDate ? new Date(p.expiryDate) : null,
         })),
@@ -1578,6 +1726,7 @@ export class CatalogImportService {
     quantity: number | null;
     promoQuantity: number | null;
     freeQuantity: number | null;
+    ugPercent?: number | null | { toString(): string };
     manufacturer: string | null;
     expiryDate: Date | null;
     pageNumber: number | null;
@@ -1599,6 +1748,7 @@ export class CatalogImportService {
       quantity: product.quantity,
       promoQuantity: product.promoQuantity,
       freeQuantity: product.freeQuantity,
+      ugPercent: product.ugPercent != null ? Number(product.ugPercent) : null,
       manufacturer: product.manufacturer,
       expiryDate: product.expiryDate,
       pageNumber: product.pageNumber ?? null,
@@ -1606,4 +1756,29 @@ export class CatalogImportService {
       updatedAt: product.updatedAt,
     };
   }
+}
+
+/** The discount to store: the stated one, else the equivalent of the UG. */
+function effectiveDiscount(p: {
+  discountPercent?: number | null;
+  ugPercent?: number | null;
+}): number | null {
+  if (p.discountPercent != null) return p.discountPercent;
+  return p.ugPercent != null ? ugToDiscount(p.ugPercent) : null;
+}
+
+function listingLineToProduct(line: ListingLine): ExtractedProduct {
+  return {
+    productName: line.name.slice(0, 500),
+    description: line.note,
+    unitPrice: line.price,
+    currency: null,
+    discountPercent: line.discountPercent,
+    quantity: null,
+    promoQuantity: null,
+    freeQuantity: null,
+    ugPercent: line.ugPercent,
+    manufacturer: null,
+    expiryDate: line.expiryDate,
+  };
 }

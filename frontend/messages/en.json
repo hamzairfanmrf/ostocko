@@ -1922,8 +1922,8 @@
     "catalogNamePlaceholder": "e.g. Catalog-Jan-2026",
     "uploadFiles": "Upload Files",
     "dropOrClick": "Drop files here or click to upload",
-    "filesSelected": "{count}/3 files selected",
-    "supportedFormats": "JPG, PNG, PDF, CSV, XLSX — 25MB max per file",
+    "filesSelected": "{count}/20 files selected",
+    "supportedFormats": "Screenshots and photos (JPG, PNG), PDF, CSV, Excel — up to 20 files, 10 MB each",
     "maxFilesError": "Maximum {count} files allowed",
     "fileSizeError": "\"{name}\" exceeds 25MB limit",
     "fileTooLarge": "{count} file(s) too large (max 10MB)",
@@ -2048,7 +2048,13 @@
     "columnProductName": "Product Name",
     "columnUnitPrice": "Unit Price",
     "columnManufacturer": "Manufacturer",
-    "columnQuantity": "Qty"
+    "columnQuantity": "Qty",
+    "columnUg": "UG",
+    "columnExpiry": "Expiry",
+    "ugLabel": "UG % (free units)",
+    "ugHint": "Free units per 100 paid: 50 means buy 10, get 5 free. The matching discount is filled in automatically.",
+    "picturesUnavailable": "Pictures and scanned PDFs cannot be read on this platform yet. PDF stock lists, Excel/CSV and pasted WhatsApp text work.",
+    "textHint": "Paste the WhatsApp message as it is, one product per line — for example \"Zostine 20…….90%\". The percentage is read as the UG rate."
   },
   "optimization": {
     "title": "Optimization",

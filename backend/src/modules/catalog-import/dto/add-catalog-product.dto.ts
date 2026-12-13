@@ -39,11 +39,14 @@ export class AddCatalogProductDto {
   @ApiPropertyOptional({ description: 'Product image URL' })
   imageUrl?: string;
 
-  @ApiProperty()
+  @ApiPropertyOptional({
+    description: 'Unit price. Optional: many listings state only the UG rate.',
+  })
+  @IsOptional()
   @IsNumber()
   @Min(0.01)
   @Max(99_999_999.99)
-  unitPrice: number;
+  unitPrice?: number;
 
   @IsOptional()
   @IsString()
@@ -78,6 +81,16 @@ export class AddCatalogProductDto {
   @Max(2_147_483_647)
   @ApiPropertyOptional()
   freeQuantity?: number;
+
+  @ApiPropertyOptional({
+    description:
+      'UG — free units per 100 paid (50 = buy 10, get 5 free). Sets the equivalent discount when no discount is given.',
+  })
+  @IsOptional()
+  @IsNumber({}, { message: 'UG must be a number' })
+  @Min(0, { message: 'UG cannot be negative' })
+  @Max(1000, { message: 'UG cannot exceed 1000%' })
+  ugPercent?: number;
 
   @IsOptional()
   @IsString()

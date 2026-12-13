@@ -34,6 +34,9 @@ export class CatalogProductResponseDto {
   @ApiPropertyOptional()
   freeQuantity: number | null;
 
+  @ApiPropertyOptional({ description: 'UG — free units per 100 paid' })
+  ugPercent: number | null;
+
   @ApiPropertyOptional()
   manufacturer: string | null;
 

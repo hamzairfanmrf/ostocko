@@ -97,6 +97,8 @@ export interface ExtractedProduct {
   quantity?: number | null;
   promoQuantity?: number | null;
   freeQuantity?: number | null;
+  /** Free units per 100 paid ("UG"), when the listing states it. */
+  ugPercent?: number | null;
   manufacturer?: string | null;
   expiryDate?: string | null;
 }
